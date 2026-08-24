@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatCountdown,
   formatWindowLabel,
+  getResetCreditState,
   maskEmail,
   normalizeLimits,
   lowestRemainingLimit,
@@ -54,5 +55,21 @@ describe("usage utilities", () => {
   it("formats a stable countdown", () => {
     expect(formatCountdown(86_400 + 7_200, 0, "en")).toBe("1d 2h");
     expect(formatCountdown(7_200, 0, "zh-CN")).toBe("2 小时 0 分");
+  });
+
+  it("distinguishes missing, zero, available, and failed reset-credit data", () => {
+    expect(getResetCreditState({}, null)).toEqual({ status: "unsupported" });
+    expect(getResetCreditState({ rateLimitResetCredits: null }, null)).toEqual({ status: "unsupported" });
+    expect(getResetCreditState({ rateLimitResetCredits: { availableCount: 0 } }, null)).toEqual({
+      status: "none",
+      availableCount: 0,
+    });
+    expect(getResetCreditState({ rateLimitResetCredits: { availableCount: 2 } }, null)).toEqual({
+      status: "available",
+      availableCount: 2,
+    });
+    expect(getResetCreditState({ rateLimitResetCredits: { availableCount: 2 } }, "offline")).toEqual({
+      status: "error",
+    });
   });
 });

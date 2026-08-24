@@ -11,7 +11,7 @@ I built an independent open-source Windows tray app for two everyday Codex tasks
 - viewing ChatGPT-backed usage windows and reset countdowns;
 - browsing Petdex community pets and trying to install and select them in the official desktop app.
 
-The current v0.5.0 release adds configurable automatic refresh (manual, 1, 5, or 15 minutes), low-usage warnings below 20%, best-effort Windows notifications, stale-data protection, and English/Simplified Chinese UI.
+The current v0.6.0 release adds read-only reset-credit status, private 24-hour/7-day usage trends, reset-completion notifications, configurable automatic refresh, stale-data protection, and English/Simplified Chinese UI. Local history is bounded, optional, and clearable.
 
 The project is local-first: it uses the local `codex app-server`, does not read browser cookies, does not store access tokens, and does not upload usage data.
 
@@ -28,7 +28,7 @@ I would appreciate feedback from Windows Codex users, especially around App Serv
 - 查看 ChatGPT-backed Codex 额度和重置倒计时；
 - 浏览 Petdex 社区宠物，并尝试安装和切换官方桌面端宠物。
 
-当前 v0.5.0 支持手动、1 分钟、5 分钟和 15 分钟自动刷新，低于 20% 的额度提醒，尽力发送 Windows 系统通知，以及中英文界面。
+当前 v0.6.0 新增重置卡只读状态、本机 24 小时/7 天额度趋势和重置完成提醒，并继续支持自动刷新、低额度提醒、过期数据保护和中英文界面。本地历史有容量限制，可关闭、可清除。
 
 项目采用本地优先设计：通过本地 `codex app-server` 读取额度，不读取浏览器 Cookie、不保存访问令牌、不上传用量数据。
 

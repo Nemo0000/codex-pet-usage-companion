@@ -23,6 +23,10 @@ The app uses the local Codex App Server. It does not read browser cookies or sto
 - Open **Settings > Behavior** to choose manual, 1-minute, 5-minute, or 15-minute refresh.
 - Keep **Low-usage alerts** enabled to show a warning below 20% and try a Windows notification.
 - If a refresh fails, the last known values remain visible and are marked as potentially stale.
+- The **Usage insights** section shows reset credits as read-only data and never offers a redeem action.
+- Open **Settings > Data & privacy** to enable or disable local history, choose a 24-hour or 7-day chart, clear saved samples, and control reset-completion notifications.
+
+Local history samples successful refreshes at most every five minutes, retains at most seven days, excludes account and sign-in data, and never leaves this device. A missing reset-credit field remains unknown rather than being shown as zero.
 
 ## 3. Switch a community pet
 

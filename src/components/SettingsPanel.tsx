@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { CheckCircle2, Trash2, X } from "lucide-react";
 import { translate } from "../i18n";
 import { CommunityPetsPanel } from "./CommunityPetsPanel";
 import type { Language, MetricPreference, ThemePreference, UserSettings } from "../types";
@@ -9,9 +9,11 @@ interface SettingsPanelProps {
   initialView?: "settings" | "community";
   autostart: boolean;
   alwaysOnTop: boolean;
+  historySampleCount: number;
   onChange: (settings: UserSettings) => void;
   onAutostartChange: (enabled: boolean) => Promise<void>;
   onAlwaysOnTopChange: (enabled: boolean) => Promise<void>;
+  onClearHistory: () => void;
   onClose: () => void;
 }
 
@@ -48,23 +50,55 @@ export function SettingsPanel({
   initialView = "settings",
   autostart,
   alwaysOnTop,
+  historySampleCount,
   onChange,
   onAutostartChange,
   onAlwaysOnTopChange,
+  onClearHistory,
   onClose,
 }: SettingsPanelProps) {
   const { language } = settings;
   const bodyRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [activeView, setActiveView] = useState<"settings" | "community">(initialView);
+  const [historyCleared, setHistoryCleared] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(
+        "button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]",
+      ) ?? []);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable.at(-1)!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
+
+  useEffect(() => {
+    closeButtonRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!historyCleared) return;
+    const timer = window.setTimeout(() => setHistoryCleared(false), 2_500);
+    return () => window.clearTimeout(timer);
+  }, [historyCleared]);
 
   useEffect(() => {
     setActiveView(initialView);
@@ -76,14 +110,14 @@ export function SettingsPanel({
 
   return (
     <div className="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <section className="settings-panel">
+      <section ref={panelRef} className="settings-panel">
         <header className="settings-panel__header">
           <div className="settings-panel__title">
             <h2 id="settings-title">
               {translate(language, activeView === "community" ? "communityPetsTitle" : "settings")}
             </h2>
           </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label={translate(language, "closeSettings")}>
+          <button ref={closeButtonRef} className="icon-button" type="button" onClick={onClose} aria-label={translate(language, "closeSettings")}>
             <X size={18} aria-hidden="true" />
           </button>
         </header>
@@ -126,6 +160,65 @@ export function SettingsPanel({
                     <option value="used">{translate(language, "metricUsed")}</option>
                   </select>
                 </label>
+              </fieldset>
+
+              <fieldset>
+                <legend>{translate(language, "dataPrivacy")}</legend>
+                <Switch
+                  checked={settings.usageHistoryEnabled}
+                  onChange={(enabled) => onChange({ ...settings, usageHistoryEnabled: enabled })}
+                  label={translate(language, "usageHistorySetting")}
+                  hint={translate(language, "usageHistorySettingHint")}
+                />
+                <label className="setting-row">
+                  <span>
+                    <strong>{translate(language, "historyRange")}</strong>
+                    <small>{translate(language, "historyRangeHint")}</small>
+                  </span>
+                  <select
+                    value={settings.usageHistoryDays}
+                    disabled={!settings.usageHistoryEnabled}
+                    onChange={(event) => onChange({
+                      ...settings,
+                      usageHistoryDays: Number(event.target.value) as UserSettings["usageHistoryDays"],
+                    })}
+                  >
+                    <option value="1">{translate(language, "historyRange24h")}</option>
+                    <option value="7">{translate(language, "historyRange7d")}</option>
+                  </select>
+                </label>
+                <Switch
+                  checked={settings.resetNotifications}
+                  onChange={(enabled) => onChange({ ...settings, resetNotifications: enabled })}
+                  label={translate(language, "resetNotifications")}
+                  hint={translate(language, "resetNotificationsHint")}
+                />
+                <div className="setting-row setting-row--history-action">
+                  <span>
+                    <strong>{translate(language, "clearHistory")}</strong>
+                    <small>{translate(language, "clearHistoryHint", { count: historySampleCount })}</small>
+                  </span>
+                  <button
+                    className="clear-history-button"
+                    type="button"
+                    disabled={historySampleCount === 0}
+                    onClick={() => {
+                      onClearHistory();
+                      setHistoryCleared(true);
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    {translate(language, "clearHistory")}
+                  </button>
+                </div>
+                <p className="history-clear-feedback" role="status" aria-live="polite">
+                  {historyCleared && (
+                    <>
+                      <CheckCircle2 size={13} aria-hidden="true" />
+                      {translate(language, "historyCleared")}
+                    </>
+                  )}
+                </p>
               </fieldset>
 
               <fieldset>

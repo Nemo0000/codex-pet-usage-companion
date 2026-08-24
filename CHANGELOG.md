@@ -4,6 +4,13 @@ All notable changes to Codex Usage Companion are documented here.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-08-24
+
+- Added read-only reset-credit visibility with distinct available, zero, unsupported, and read-error states; the app never redeems or changes reset credits.
+- Added privacy-safe local usage history with 24-hour and 7-day trend views, five-minute sampling, seven-day retention, strict stored-data validation, and a bounded local footprint.
+- Added optional reset-completion notifications when a usage cycle advances or remaining quota clearly recovers, with duplicate-notification protection.
+- Added Data & privacy settings for enabling history, choosing the chart range, enabling reset notifications, and clearing all local history.
+- Added bilingual loading, empty, disabled, error, and privacy messaging plus an accessible native-SVG chart with responsive English and Simplified Chinese layouts.
 - Added a bilingual README layout with direct download, release, CI, and documentation links.
 - Added English and Simplified Chinese getting-started guides.
 - Added transparent project-evidence guidance, a community-post draft, and GitHub issue forms for bug reports and feature requests.

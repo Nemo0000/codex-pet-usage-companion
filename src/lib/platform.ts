@@ -35,6 +35,9 @@ const mockSnapshot: DashboardSnapshot = {
       },
       planType: "pro",
     },
+    rateLimitResetCredits: {
+      availableCount: 2,
+    },
   },
   rateLimitsError: null,
   fetchedAt: Date.now(),
@@ -42,7 +45,7 @@ const mockSnapshot: DashboardSnapshot = {
 
 export async function fetchDashboard(): Promise<DashboardSnapshot> {
   if (!isTauriRuntime()) {
-    if (import.meta.env.DEV) return mockSnapshot;
+    if (import.meta.env.DEV) return { ...mockSnapshot, fetchedAt: Date.now() };
     throw new Error("RUNTIME_UNAVAILABLE::Desktop runtime is unavailable");
   }
   return invoke<DashboardSnapshot>("dashboard_snapshot");

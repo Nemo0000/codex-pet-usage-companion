@@ -6,6 +6,12 @@ import type {
   RateLimitsResponse,
 } from "../types";
 
+export type ResetCreditState =
+  | { status: "unsupported" }
+  | { status: "none"; availableCount: 0 }
+  | { status: "available"; availableCount: number }
+  | { status: "error" };
+
 export function clampPercent(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(100, Math.max(0, Math.round(value)));
@@ -136,4 +142,22 @@ export function severityForRemaining(remaining: number): "safe" | "warning" | "d
   if (remaining <= 20) return "danger";
   if (remaining <= 45) return "warning";
   return "safe";
+}
+
+export function getResetCreditState(
+  response: RateLimitsResponse | null,
+  rateLimitsError: string | null,
+): ResetCreditState {
+  if (rateLimitsError) return { status: "error" };
+  if (!response || !Object.prototype.hasOwnProperty.call(response, "rateLimitResetCredits")) {
+    return { status: "unsupported" };
+  }
+
+  const credits = response.rateLimitResetCredits;
+  if (credits === null || credits === undefined) return { status: "unsupported" };
+  const count = credits.availableCount;
+  if (!Number.isInteger(count) || count < 0) return { status: "error" };
+  return count === 0
+    ? { status: "none", availableCount: 0 }
+    : { status: "available", availableCount: count };
 }

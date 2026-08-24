@@ -7,7 +7,6 @@
 
 <p align="center">
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/releases"><img alt="最新版本" src="https://img.shields.io/github/v/release/Nemo0000/codex-pet-usage-companion?display_name=tag&sort=semver"></a>
-  <a href="https://github.com/Nemo0000/codex-pet-usage-companion/releases"><img alt="下载量" src="https://img.shields.io/github/downloads/Nemo0000/codex-pet-usage-companion/total"></a>
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Nemo0000/codex-pet-usage-companion"></a>
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/actions/workflows/ci.yml"><img alt="持续集成" src="https://github.com/Nemo0000/codex-pet-usage-companion/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://opensource.org/licenses/MIT"><img alt="MIT 许可证" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
@@ -28,6 +27,9 @@ Codex 宠物与额度助手是一个独立的 Windows 托盘应用，提供两�
 - 查看当前额度窗口的剩余百分比和重置倒计时。
 - 手动或按 1、5、15 分钟自动刷新额度。
 - 额度低于 20% 时显示面板提醒，并尝试发送 Windows 系统通知。
+- 只读显示重置卡数量，明确区分 0、暂不支持和读取失败。
+- 在本机记录最近 24 小时或 7 天的额度趋势，并可随时关闭或清除。
+- 检测到额度周期完成或明显恢复时，可发送 Windows 系统通知。
 - 从主页打开 Petdex 社区图库，搜索、安装和卸载宠物。
 - 支持“仅安装”和“安装并使用”两种宠物流程。
 - 在 Windows 上尝试自动启动官方桌面端并进入 Settings > Pets。
@@ -36,9 +38,9 @@ Codex 宠物与额度助手是一个独立的 Windows 托盘应用，提供两�
 
 ## 截图
 
-### 额度查看
+### 额度查看与本地趋势
 
-![额度查看面板](docs/screenshots/usage-home-en.png)
+![包含重置卡和本地历史的额度查看面板](docs/screenshots/usage-home-en.png)
 
 ### 宠物社区图库
 
@@ -54,7 +56,7 @@ Codex 宠物与额度助手是一个独立的 Windows 托盘应用，提供两�
 
 ## 隐私边界
 
-应用只通过本地 `codex app-server` 读取额度，不读取浏览器 Cookie，不保存访问令牌，也不上传用量数据。宠物包只写入 `.codex/pets/<pet-id>`，不会修改官方客户端文件。
+应用只通过本地 `codex app-server` 读取额度，不读取浏览器 Cookie，不保存访问令牌，也不上传用量数据。额度历史最多每 5 分钟采样一次、最多保留 7 天，只包含百分比和重置时间等必要字段，可在“设置 > 数据与隐私”中关闭或清除。宠物包只写入 `.codex/pets/<pet-id>`，不会修改官方客户端文件。
 
 ## 文档与反馈
 

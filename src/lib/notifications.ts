@@ -7,11 +7,7 @@ import { isTauriRuntime } from "./platform";
 import type { Language } from "../types";
 import { translate } from "../i18n";
 
-export async function sendLowUsageNotification(
-  language: Language,
-  label: string,
-  remainingPercent: number,
-): Promise<boolean> {
+async function sendSafeNotification(title: string, body: string): Promise<boolean> {
   if (!isTauriRuntime()) return false;
 
   try {
@@ -19,16 +15,38 @@ export async function sendLowUsageNotification(
     if (!granted) granted = (await requestPermission()) === "granted";
     if (!granted) return false;
 
-    await sendNotification({
-      title: translate(language, "lowUsageNotificationTitle"),
-      body: translate(language, "lowUsageNotificationBody", {
-        label,
-        percent: remainingPercent,
-      }),
-    });
+    await sendNotification({ title, body });
     return true;
   } catch {
-    // A notification is best-effort. The in-panel warning remains authoritative.
+    // Notifications are best-effort; they must never interrupt usage refreshes.
     return false;
   }
+}
+
+export async function sendLowUsageNotification(
+  language: Language,
+  label: string,
+  remainingPercent: number,
+): Promise<boolean> {
+  return sendSafeNotification(
+    translate(language, "lowUsageNotificationTitle"),
+    translate(language, "lowUsageNotificationBody", {
+      label,
+      percent: remainingPercent,
+    }),
+  );
+}
+
+export async function sendUsageResetNotification(
+  language: Language,
+  label: string,
+  remainingPercent: number,
+): Promise<boolean> {
+  return sendSafeNotification(
+    translate(language, "resetNotificationTitle"),
+    translate(language, "resetNotificationBody", {
+      label,
+      percent: remainingPercent,
+    }),
+  );
 }

@@ -7,7 +7,6 @@
 
 <p align="center">
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Nemo0000/codex-pet-usage-companion?display_name=tag&sort=semver"></a>
-  <a href="https://github.com/Nemo0000/codex-pet-usage-companion/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/Nemo0000/codex-pet-usage-companion/total"></a>
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Nemo0000/codex-pet-usage-companion"></a>
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Nemo0000/codex-pet-usage-companion/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
@@ -42,6 +41,9 @@ Codex Pet & Usage Companion is an independent, local-first Windows tray app for 
 - Choose manual, 1-minute, 5-minute, or 15-minute usage refresh intervals.
 - Get an in-panel warning and best-effort Windows notification when a usage window falls below 20% remaining.
 - Keep the last known usage visible when a later refresh fails, with a clear stale-data state.
+- See reset-credit availability as read-only data without exposing account actions.
+- Build a private 24-hour or 7-day usage trend stored only on the current device.
+- Get an optional notification when a usage cycle resets or clearly recovers.
 
 ## Why this exists
 
@@ -51,16 +53,16 @@ Codex users often need two separate workflows: check subscription rate limits an
 
 The repository exposes verifiable maintenance and usage signals instead of claiming private adoption numbers:
 
-- GitHub badges above show the current release, public download count, stars, and CI status.
-- The v0.5.0 release includes a changelog entry, a Windows installer, and a SHA-256 checksum in its notes.
+- GitHub badges above show the current release, stars, license, and CI status.
+- The v0.6.0 release includes a changelog entry, a Windows installer, and a SHA-256 checksum in its notes.
 - The CI workflow runs type-checking, tests, and a production web build on every push and pull request.
-- The project does not collect telemetry, so download counts and public feedback remain the honest adoption signals.
+- The project does not collect telemetry; public feedback and repository activity remain the honest adoption signals.
 
 ## Screenshots
 
-### Usage monitor
+### Usage monitor and local insights
 
-![Codex usage monitor](docs/screenshots/usage-home-en.png)
+![Codex usage monitor with reset credits and local history](docs/screenshots/usage-home-en.png)
 
 ### Pet switcher (English)
 
@@ -73,6 +75,12 @@ These live captures use the Petdex manifest and real community pet artwork, incl
 ## How it works
 
 The app launches `codex app-server` locally and communicates over its stable `stdio` transport. It does not scrape ChatGPT pages, read browser cookies, or upload usage data. Email addresses are masked in the UI, and raw protocol messages and access tokens are never logged.
+
+### Usage insights and local history
+
+The dashboard treats reset-credit information as strictly read-only. A missing App Server field remains **unsupported/unknown** and is never converted into a false zero. No redeem or account-changing action is exposed.
+
+When local history is enabled, successful refreshes are sampled at most once every five minutes. Only the sample time, limit identifier, window duration, remaining percentage, and reset time are stored. History is capped, expires after seven days, never leaves the device, and can be disabled or cleared under **Settings > Data & privacy**.
 
 ### Petdex community gallery
 
@@ -165,6 +173,10 @@ Subscription rate-limit information requires a ChatGPT-backed Codex account. API
 
 The in-panel warning works independently of Windows notification permission. The first system notification may require permission from Windows, and notification behavior is most complete after installing the bundled app rather than running an unpackaged development build.
 
+### Local history or reset notifications
+
+Open **Settings > Data & privacy** to disable local history, switch between the 24-hour and 7-day chart, clear every saved sample, or turn reset-completion notifications off. Clearing history does not affect account usage or reset credits.
+
 ### The panel disappeared
 
 The close button hides the panel. Use the tray icon to show it again, or right-click the tray icon and choose **Show panel**.
@@ -175,15 +187,14 @@ The bridge uses only visible Windows UI Automation. Confirm the official desktop
 
 ## Current scope
 
-Version `0.5.0` includes the Petdex community gallery, validated v1/v2 package installation, installed-pet management, automatic official desktop launch, menu fallback, Settings > Pets navigation, the verified Windows UI Automation bridge used by **Install and use**, and configurable usage refresh with low-usage alerts. The homepage **Change pet** entry opens the gallery directly. Settings contains general preferences, refresh controls, alert preferences, and an optional official desktop executable path. Community packages are written only under `.codex/pets`; official client installation files are not modified.
+Version `0.6.0` includes the Petdex community gallery, validated v1/v2 package installation, installed-pet management, the Windows UI Automation bridge used by **Install and use**, configurable usage refresh, low-usage alerts, read-only reset-credit visibility, local 24-hour/7-day trends, and reset-completion notifications. The homepage **Change pet** entry opens the gallery directly. Usage history is bounded, local, optional, and clearable. Community packages are written only under `.codex/pets`; official client installation files are not modified.
 
 ## Roadmap
 
 - Improve release packaging and signing for wider distribution.
 - Add more robust diagnostics that remain privacy-safe.
 - Evaluate additional usage windows and account actions based on official Codex App Server support.
-- Add read-only reset-credit visibility when the official App Server exposes it reliably.
-- Add more languages and local usage history.
+- Add more interface languages and opt-in trend export.
 - Add explicit community-pet update and uninstall controls with package ownership checks.
 
 See [CHANGELOG.md](./CHANGELOG.md) for release history.

@@ -20,6 +20,7 @@ import { BrandMark } from "./components/BrandMark";
 import { LimitCard } from "./components/LimitCard";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { StatePanel } from "./components/StatePanel";
+import { UsageInsights } from "./components/UsageInsights";
 import { translate } from "./i18n";
 import {
   formatPlanName,
@@ -31,6 +32,14 @@ import {
   severityForRemaining,
 } from "./lib/usage";
 import {
+  appendUsageSample,
+  countUsageSamples,
+  deserializeUsageHistory,
+  detectUsageReset,
+  USAGE_HISTORY_SAMPLE_INTERVAL_MS,
+  USAGE_HISTORY_STORAGE_KEY,
+} from "./lib/usage-history";
+import {
   beginChatGptLogin,
   fetchDashboard,
   isTauriRuntime,
@@ -38,14 +47,15 @@ import {
   restartAppServer,
   waitForChatGptLogin,
 } from "./lib/platform";
-import { sendLowUsageNotification } from "./lib/notifications";
-import type { DashboardSnapshot, UserSettings } from "./types";
+import { sendLowUsageNotification, sendUsageResetNotification } from "./lib/notifications";
+import type { DashboardSnapshot, UsageHistoryPoint, UserSettings } from "./types";
 
 type ViewStatus = "loading" | "ready" | "empty" | "unauthenticated" | "login-pending" | "error";
 type PanelView = "settings" | "community";
 
 const SETTINGS_KEY = "codex-usage-companion.settings.v1";
 const WINDOW_POSITION_KEY = "codex-usage-companion.position.v1";
+const LAST_RESET_NOTIFICATION_KEY = "codex-usage-companion.last-reset-notification.v1";
 const DEFAULT_SETTINGS: UserSettings = {
   language: navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en",
   theme: "system",
@@ -53,8 +63,19 @@ const DEFAULT_SETTINGS: UserSettings = {
   compact: false,
   refreshIntervalMinutes: 5,
   lowUsageAlerts: true,
+  usageHistoryEnabled: true,
+  usageHistoryDays: 1,
+  resetNotifications: true,
   officialDesktopPath: "",
 };
+
+function readLocalStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
 
 function loadSettings(): UserSettings {
   try {
@@ -68,6 +89,11 @@ function loadSettings(): UserSettings {
         ? parsed.refreshIntervalMinutes
         : DEFAULT_SETTINGS.refreshIntervalMinutes,
       lowUsageAlerts: typeof parsed?.lowUsageAlerts === "boolean" ? parsed.lowUsageAlerts : DEFAULT_SETTINGS.lowUsageAlerts,
+      usageHistoryEnabled: typeof parsed?.usageHistoryEnabled === "boolean" ? parsed.usageHistoryEnabled : DEFAULT_SETTINGS.usageHistoryEnabled,
+      usageHistoryDays: parsed?.usageHistoryDays === 1 || parsed?.usageHistoryDays === 7
+        ? parsed.usageHistoryDays
+        : DEFAULT_SETTINGS.usageHistoryDays,
+      resetNotifications: typeof parsed?.resetNotifications === "boolean" ? parsed.resetNotifications : DEFAULT_SETTINGS.resetNotifications,
       officialDesktopPath: typeof parsed?.officialDesktopPath === "string" ? parsed.officialDesktopPath : DEFAULT_SETTINGS.officialDesktopPath,
     };
   } catch {
@@ -113,6 +139,9 @@ function LoadingPanel({ language }: { language: UserSettings["language"] }) {
 
 export default function App() {
   const [settings, setSettings] = useState<UserSettings>(loadSettings);
+  const [usageHistory, setUsageHistory] = useState<UsageHistoryPoint[]>(() =>
+    deserializeUsageHistory(readLocalStorage(USAGE_HISTORY_STORAGE_KEY)),
+  );
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [status, setStatus] = useState<ViewStatus>("loading");
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
@@ -129,6 +158,7 @@ export default function App() {
   const snapshotRef = useRef<DashboardSnapshot | null>(null);
   const refreshInFlight = useRef<Promise<void> | null>(null);
   const lowAlertKey = useRef<string | null>(null);
+  const resetAlertKey = useRef<string | null>(readLocalStorage(LAST_RESET_NOTIFICATION_KEY));
   const language = settings.language;
   const appWindow = useMemo(() => (isTauriRuntime() ? getCurrentWindow() : null), []);
 
@@ -138,11 +168,52 @@ export default function App() {
   );
   const compactLimit = useMemo(() => selectCompactLimit(limits), [limits]);
   const lowestLimit = useMemo(() => lowestRemainingLimit(limits), [limits]);
+  const historySampleCount = useMemo(() => countUsageSamples(usageHistory), [usageHistory]);
   const commitSnapshot = useCallback((nextSnapshot: DashboardSnapshot) => {
+    const previousSnapshot = snapshotRef.current;
+    const nextLimits = normalizeLimits(nextSnapshot.rateLimits, settings.language);
+
+    if (
+      settings.usageHistoryEnabled &&
+      !nextSnapshot.rateLimitsError &&
+      nextLimits.length > 0
+    ) {
+      setUsageHistory((current) => {
+        const nextHistory = appendUsageSample(current, nextLimits, nextSnapshot.fetchedAt);
+        try {
+          localStorage.setItem(USAGE_HISTORY_STORAGE_KEY, JSON.stringify(nextHistory));
+        } catch {
+          // Keep the in-memory trend available when browser storage is temporarily unavailable.
+        }
+        return nextHistory;
+      });
+    }
+
+    if (settings.resetNotifications && previousSnapshot && !nextSnapshot.rateLimitsError) {
+      const previousLimits = normalizeLimits(previousSnapshot.rateLimits, settings.language);
+      const resetLimit = detectUsageReset(previousLimits, nextLimits);
+      if (resetLimit) {
+        const eventKey = `${resetLimit.id}:${resetLimit.resetsAt ?? Math.floor(nextSnapshot.fetchedAt / USAGE_HISTORY_SAMPLE_INTERVAL_MS)}`;
+        if (resetAlertKey.current !== eventKey) {
+          resetAlertKey.current = eventKey;
+          try {
+            localStorage.setItem(LAST_RESET_NOTIFICATION_KEY, eventKey);
+          } catch {
+            // A storage failure must not block the successful usage refresh.
+          }
+          void sendUsageResetNotification(
+            settings.language,
+            resetLimit.label,
+            resetLimit.remainingPercent,
+          );
+        }
+      }
+    }
+
     snapshotRef.current = nextSnapshot;
     setSnapshot(nextSnapshot);
     setStatus(statusForSnapshot(nextSnapshot));
-  }, []);
+  }, [settings.language, settings.resetNotifications, settings.usageHistoryEnabled]);
   const refresh = useCallback(async (quiet = false) => {
     if (refreshInFlight.current) return refreshInFlight.current;
     const hadSnapshot = Boolean(snapshotRef.current);
@@ -329,6 +400,15 @@ export default function App() {
     window.setTimeout(() => setCopied(false), 1_500);
   };
 
+  const handleClearHistory = () => {
+    setUsageHistory([]);
+    try {
+      localStorage.removeItem(USAGE_HISTORY_STORAGE_KEY);
+    } catch {
+      // In-memory history is still cleared if browser storage is unavailable.
+    }
+  };
+
   const hideWindow = () => void appWindow?.hide();
   const formattedTime = snapshot
     ? new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(snapshot.fetchedAt)
@@ -481,6 +561,17 @@ export default function App() {
                   busy={refreshing}
                 />
               )}
+
+              <UsageInsights
+                language={language}
+                rateLimits={snapshot.rateLimits}
+                rateLimitsError={snapshot.rateLimitsError}
+                limits={limits}
+                history={usageHistory}
+                historyEnabled={settings.usageHistoryEnabled}
+                historyDays={settings.usageHistoryDays}
+                now={now}
+              />
             </>
           )}
         </div>
@@ -503,9 +594,11 @@ export default function App() {
           initialView={panelView}
           autostart={autostart}
           alwaysOnTop={alwaysOnTop}
+          historySampleCount={historySampleCount}
           onChange={setSettings}
           onAutostartChange={handleAutostartChange}
           onAlwaysOnTopChange={handleAlwaysOnTopChange}
+          onClearHistory={handleClearHistory}
           onClose={() => setSettingsOpen(false)}
         />
       )}

@@ -63,7 +63,18 @@ export interface UserSettings {
   compact: boolean;
   refreshIntervalMinutes: 0 | 1 | 5 | 15;
   lowUsageAlerts: boolean;
+  usageHistoryEnabled: boolean;
+  usageHistoryDays: 1 | 7;
+  resetNotifications: boolean;
   officialDesktopPath: string;
+}
+
+export interface UsageHistoryPoint {
+  sampledAt: number;
+  limitId: string;
+  windowDurationMins: number | null;
+  remainingPercent: number;
+  resetsAt: number | null;
 }
 
 export interface OfficialPetSyncResult {

@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/releases"><img alt="最新版本" src="https://img.shields.io/github/v/release/Nemo0000/codex-pet-usage-companion?display_name=tag&sort=semver"></a>
+  <a href="https://github.com/Nemo0000/codex-pet-usage-companion/releases"><img alt="总下载量" src="https://img.shields.io/github/downloads/Nemo0000/codex-pet-usage-companion/total"></a>
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Nemo0000/codex-pet-usage-companion"></a>
   <a href="https://github.com/Nemo0000/codex-pet-usage-companion/actions/workflows/ci.yml"><img alt="持续集成" src="https://github.com/Nemo0000/codex-pet-usage-companion/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://opensource.org/licenses/MIT"><img alt="MIT 许可证" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>

@@ -1092,6 +1092,87 @@ legend {
   font-weight: 650;
 }
 
+.pet-library-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0 0 10px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-muted);
+}
+
+.pet-library-tab {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 680;
+  transition: color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.pet-library-tab:hover { color: var(--text); }
+
+.pet-library-tab--active {
+  color: var(--accent-strong);
+  background: var(--surface);
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.pet-library-tab > span {
+  min-width: 15px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-size: 8px;
+}
+
+.pet-import-card {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface));
+}
+
+.pet-import-card strong,
+.pet-import-card small { display: block; }
+
+.pet-import-card strong { font-size: 11px; }
+
+.pet-import-card small {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.pet-import-card__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pet-import-card__actions .secondary-button {
+  min-width: 0;
+  min-height: 31px;
+  padding: 0 8px;
+  font-size: 9px;
+}
+
 .petdex-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 112px;
@@ -1220,6 +1301,15 @@ legend {
   position: relative;
 }
 
+.petdex-preview-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
 .petdex-sprite {
   position: relative;
   display: block;
@@ -1255,6 +1345,12 @@ legend {
   font-weight: 760;
 }
 
+.petdex-sprite--large {
+  width: 96px;
+  height: 104px;
+  border-radius: 16px;
+}
+
 .petdex-installed-badge {
   position: absolute;
   right: -3px;
@@ -1286,6 +1382,38 @@ legend {
   font-size: 11px;
 }
 
+.petdex-card__title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+}
+
+.petdex-card__title-row h4 { flex: 1; }
+
+.pet-favorite-button {
+  display: grid;
+  flex: 0 0 auto;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease, transform 120ms ease;
+}
+
+.pet-favorite-button:hover {
+  color: #c84e68;
+  background: color-mix(in srgb, #c84e68 9%, var(--surface));
+}
+
+.pet-favorite-button:active { transform: scale(0.94); }
+.pet-favorite-button--active { color: #c84e68; }
+
 .petdex-card__copy p {
   margin: 4px 0 0;
   color: var(--text-muted);
@@ -1302,10 +1430,23 @@ legend {
   white-space: nowrap;
 }
 
+.petdex-card__copy em {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 11%, var(--surface));
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 720;
+}
+
 .petdex-card__actions {
-  display: grid;
+  display: flex;
   grid-column: 1 / -1;
-  grid-template-columns: 30px minmax(0, 1fr);
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 2px;
 }
@@ -1318,8 +1459,13 @@ legend {
   font-size: 9px;
 }
 
+.petdex-card__actions .secondary-button {
+  flex: 1 1 72px;
+}
+
 .petdex-card__actions .primary-button {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  grid-column: auto;
 }
 
 .petdex-source-button {
@@ -1335,6 +1481,8 @@ legend {
   cursor: pointer;
 }
 
+.petdex-card__actions .petdex-source-button { flex: 0 0 30px; }
+
 .petdex-source-button:hover:not(:disabled) {
   color: var(--text);
   background: var(--surface-muted);
@@ -1342,7 +1490,8 @@ legend {
 
 .petdex-uninstall-button {
   display: inline-flex;
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  grid-column: auto;
   min-height: 29px;
   align-items: center;
   justify-content: center;
@@ -1388,6 +1537,172 @@ legend {
   font-size: 9px;
   line-height: 1.5;
 }
+
+.petdex-community-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.petdex-community-footer p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.petdex-community-footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  padding: 0;
+  border: 0;
+  color: var(--accent-strong);
+  background: transparent;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 680;
+}
+
+.petdex-community-footer button:hover { text-decoration: underline; }
+
+.pet-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 20px;
+  background: color-mix(in srgb, #07100f 52%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.pet-detail {
+  width: 100%;
+  max-height: calc(100% - 10px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  animation: panel-up 180ms ease-out;
+}
+
+.pet-detail__header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  backdrop-filter: blur(16px);
+}
+
+.pet-detail__header > span {
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.pet-detail__hero {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.pet-detail__hero h3 {
+  margin: 4px 0 3px;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.pet-detail__origin {
+  color: var(--accent-strong);
+  font-size: 8px;
+  font-weight: 760;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pet-detail__slug {
+  color: var(--text-muted);
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 8px;
+}
+
+.pet-detail__body {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+
+.pet-detail__description {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+.pet-detail__description strong { font-size: 9px; }
+
+.pet-detail__description p {
+  margin: 5px 0 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.pet-detail__metadata {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+}
+
+.pet-detail__metadata > div {
+  min-width: 0;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+
+.pet-detail__metadata dt {
+  color: var(--text-muted);
+  font-size: 8px;
+}
+
+.pet-detail__metadata dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.pet-detail__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pet-detail__tags span {
+  padding: 3px 6px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: var(--surface-muted);
+  font-size: 8px;
+}
+
+.pet-detail__source { width: 100%; }
 
 .petdex-empty-state,
 .petdex-gallery--state {

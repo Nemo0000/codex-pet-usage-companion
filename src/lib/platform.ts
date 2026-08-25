@@ -1,8 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   DashboardSnapshot,
+  InstalledPet,
   LoginStartResult,
+  LocalPetImportResult,
   OfficialPetSyncResult,
   PetdexInstallResult,
   PetdexManifestResult,
@@ -142,6 +145,70 @@ export async function uninstallPetdexPet(slug: string): Promise<PetdexUninstallR
     throw new Error("RUNTIME_UNAVAILABLE::Petdex management requires the desktop app");
   }
   return invoke<PetdexUninstallResult>("uninstall_petdex_pet", { slug });
+}
+
+export async function listInstalledPets(): Promise<InstalledPet[]> {
+  if (!isTauriRuntime()) {
+    if (import.meta.env.DEV) return [];
+    throw new Error("RUNTIME_UNAVAILABLE::Local pet management requires the desktop app");
+  }
+  return invoke<InstalledPet[]>("list_installed_pets");
+}
+
+export async function chooseAndImportLocalPet(
+  kind: "zip" | "folder",
+  title: string,
+): Promise<LocalPetImportResult | null> {
+  if (!isTauriRuntime()) {
+    throw new Error("RUNTIME_UNAVAILABLE::Local pet import requires the desktop app");
+  }
+  const sourcePath = await open(
+    kind === "folder"
+      ? {
+          title,
+          directory: true,
+          multiple: false,
+        }
+      : {
+          title,
+          directory: false,
+          multiple: false,
+          filters: [{ name: "Codex pet package", extensions: ["zip"] }],
+        },
+  );
+  if (!sourcePath || Array.isArray(sourcePath)) return null;
+  return invoke<LocalPetImportResult>("import_local_pet_package", { sourcePath });
+}
+
+export async function repairInstalledPet(slug: string): Promise<InstalledPet> {
+  if (!/^[A-Za-z0-9_-]{1,96}$/.test(slug)) {
+    throw new Error("PETDEX_NOT_FOUND::The selected pet ID is invalid");
+  }
+  if (!isTauriRuntime()) {
+    throw new Error("RUNTIME_UNAVAILABLE::Pet repair requires the desktop app");
+  }
+  return invoke<InstalledPet>("repair_installed_pet", { slug });
+}
+
+export function installedPetPreviewUrl(pet: Pick<InstalledPet, "spritesheetPath">): string {
+  return isTauriRuntime() ? convertFileSrc(pet.spritesheetPath) : "";
+}
+
+export async function openPetSourceUrl(url: string): Promise<void> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("PET_SOURCE_URL::The pet source URL is invalid");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error("PET_SOURCE_URL::Only HTTPS pet source links can be opened");
+  }
+  if (isTauriRuntime()) {
+    await openUrl(parsed.toString());
+    return;
+  }
+  window.open(parsed.toString(), "_blank", "noopener,noreferrer");
 }
 
 export async function openPetdexPetPage(slug: string): Promise<void> {

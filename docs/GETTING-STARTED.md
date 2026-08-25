@@ -37,7 +37,17 @@ Local history samples successful refreshes at most every five minutes, retains a
 
 If the official UI has changed or cannot be automated, the package remains installed and the app tells you where to select it manually.
 
-## 4. Feedback and contributions
+## 4. Import and manage local pets
+
+1. Open **Change pet**, then select the **Installed** tab.
+2. Choose **Import ZIP** or **Import folder**. The package must contain one `pet.json` and its referenced PNG/WebP spritesheet.
+3. Review the creator, license, source, version, and tags under **Details**. Missing metadata is shown as not declared rather than guessed.
+4. Choose **Use** to switch to an installed pet. Use **Repair** only when the original local source is still available, or re-import the package from its new location.
+5. Use the heart button to keep frequently used pets under **Favorites**.
+
+Import runs locally and rejects oversized archives, unsafe paths, symlinks, duplicate entries, invalid HTTPS source metadata, incompatible sprite grids, and conflicting package IDs before replacing an existing package.
+
+## 5. Feedback and contributions
 
 Please open an [Issue](https://github.com/Nemo0000/codex-pet-usage-companion/issues) with the app version, Windows version, Codex CLI version, expected behavior, and redacted error text. Pull requests for focused fixes, tests, documentation, and translations are welcome.
 

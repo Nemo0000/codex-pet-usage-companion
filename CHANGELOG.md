@@ -4,6 +4,15 @@ All notable changes to Codex Usage Companion are documented here.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-08-25
+
+- Added a unified pet library with all, installed, and favorite views plus persistent local favorites.
+- Added native ZIP and folder import for Codex v1/v2 pet packages with archive, path, metadata, image, and conflict validation.
+- Added local-pet inventory, offline installed-pet browsing, package origin tracking, update detection, trusted-source repair, and atomic replacement.
+- Added pet detail views for descriptions, creators, licenses, sources, versions, categories, and tags.
+- Added bilingual import, repair, update, favorite, details, loading, empty, warning, and error states.
+- Added a community contribution entry point and documented the local package metadata and privacy contract.
+
 ## [0.6.0] - 2026-08-24
 
 - Added read-only reset-credit visibility with distinct available, zero, unsupported, and read-error states; the app never redeems or changes reset credits.

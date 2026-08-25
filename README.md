@@ -35,10 +35,13 @@ Codex Pet & Usage Companion is an independent, local-first Windows tray app for 
 - English and Simplified Chinese interface support.
 - Open the Petdex community gallery directly from the homepage with **Change pet**.
 - Browse thousands of community-made Petdex pets with search, kind filters, attribution, and installed-state indicators.
+- Switch between all, installed, and favorite pet views, with richer package details and local-only pets.
+- Import a Codex-compatible pet from a local ZIP or folder after bounded format, path, image, and archive validation.
 - Install a Petdex pet into `.codex/pets`, or install it and immediately attempt to select it in the official Codex desktop app.
 - Automatically launch the official desktop app and navigate to Settings > Pets when the Windows UI allows it.
 - Configure an optional ChatGPT/Codex executable path when automatic discovery is unavailable.
 - Uninstall a locally installed Petdex package without touching official client files.
+- Detect Petdex package updates, repair packages from a trusted recorded source, and keep local favorites on the current device.
 - Choose manual, 1-minute, 5-minute, or 15-minute usage refresh intervals.
 - Get an in-panel warning and best-effort Windows notification when a usage window falls below 20% remaining.
 - Keep the last known usage visible when a later refresh fails, with a clear stale-data state.
@@ -55,7 +58,7 @@ Codex users often need two separate workflows: check subscription rate limits an
 The repository exposes verifiable maintenance and usage signals instead of claiming private adoption numbers:
 
 - GitHub badges above show the current release, stars, license, and CI status.
-- The v0.6.0 release includes a changelog entry, a Windows installer, and a SHA-256 checksum in its notes.
+- The v0.7.0 release includes a changelog entry, a Windows installer, and a SHA-256 checksum in its notes.
 - The CI workflow runs type-checking, tests, and a production web build on every push and pull request.
 - The project does not collect telemetry; public feedback and repository activity remain the honest adoption signals.
 
@@ -91,6 +94,14 @@ The app includes an in-app client for the public [Petdex](https://petdex.dev/) m
 
 Pet assets remain owned by their Petdex submitters. The gallery links to each source page so users can review attribution and licensing before redistributing an asset.
 
+### Local pet packages
+
+The **Installed** view can import either a ZIP or a folder containing `pet.json` and the referenced PNG/WebP spritesheet. Imports are limited by archive size, entry count, expanded size, path depth, metadata length, image format, and the Codex v1/v2 sprite grid. ZIP paths, symlinks, duplicate entries, unsafe source links, and ID conflicts are rejected before the existing package is changed.
+
+Standard Codex fields are required: `id`, `displayName`, `spritesheetPath`, and optional `spriteVersionNumber` (`1` or `2`). Package creators may also declare `description`, `author` or `submittedBy`, `license`, `sourceUrl` (HTTPS), `packageVersion`, `kind`, and `tags`. These optional fields appear in the in-app details view and help users make informed attribution and redistribution decisions.
+
+The app records a small sidecar only for packages it installs or imports. It contains the package origin, optional public attribution, source location, install time, and spritesheet checksum. It contains no account, authentication, or usage data. A repair is offered only while that recorded source remains available.
+
 ## Download
 
 Download the latest Windows x64 installer from [GitHub Releases](https://github.com/Nemo0000/codex-pet-usage-companion/releases).
@@ -111,6 +122,7 @@ The installers are currently unsigned. Windows may display a warning before inst
 - Codex CLI with `codex app-server` support
 - A ChatGPT-backed Codex sign-in for subscription rate-limit information
 - Internet access to `petdex.dev` and `assets.petdex.dev` when browsing or installing community pets
+- No internet connection is required to browse, use, or re-import already available local packages
 
 Check the CLI from PowerShell before launching the app:
 
@@ -188,7 +200,7 @@ The bridge uses only visible Windows UI Automation. Confirm the official desktop
 
 ## Current scope
 
-Version `0.6.0` includes the Petdex community gallery, validated v1/v2 package installation, installed-pet management, the Windows UI Automation bridge used by **Install and use**, configurable usage refresh, low-usage alerts, read-only reset-credit visibility, local 24-hour/7-day trends, and reset-completion notifications. The homepage **Change pet** entry opens the gallery directly. Usage history is bounded, local, optional, and clearable. Community packages are written only under `.codex/pets`; official client installation files are not modified.
+Version `0.7.0` adds a unified pet library with all, installed, and favorite views; validated local ZIP/folder import; richer attribution and license details; update detection; trusted-source repair; and offline access to installed pets. It retains the Petdex gallery, Windows UI Automation bridge, configurable usage refresh, low-usage alerts, read-only reset-credit visibility, local 24-hour/7-day trends, and reset-completion notifications. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
 
 ## Roadmap
 
@@ -196,7 +208,7 @@ Version `0.6.0` includes the Petdex community gallery, validated v1/v2 package i
 - Add more robust diagnostics that remain privacy-safe.
 - Evaluate additional usage windows and account actions based on official Codex App Server support.
 - Add more interface languages and opt-in trend export.
-- Add explicit community-pet update and uninstall controls with package ownership checks.
+- Build a guided Pet Workshop for validating and previewing newly created v2 sprite packages.
 
 See [CHANGELOG.md](./CHANGELOG.md) for release history.
 

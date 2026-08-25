@@ -2,7 +2,10 @@ mod app_server;
 mod petdex;
 
 use app_server::{AppServerClient, AppServerError};
-use petdex::{fetch_petdex_manifest, install_petdex_pet, uninstall_petdex_pet};
+use petdex::{
+    fetch_petdex_manifest, import_local_pet_package, install_petdex_pet, list_installed_pets,
+    repair_installed_pet, uninstall_petdex_pet,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -819,6 +822,7 @@ mod tests {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(
@@ -834,7 +838,10 @@ pub fn run() {
             restart_app_server,
             sync_official_custom_pet,
             fetch_petdex_manifest,
+            import_local_pet_package,
             install_petdex_pet,
+            list_installed_pets,
+            repair_installed_pet,
             uninstall_petdex_pet
         ])
         .setup(|app| {

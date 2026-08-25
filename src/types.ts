@@ -94,6 +94,50 @@ export interface PetdexPet {
   spritesheetUrl: string;
   spriteVersionNumber: 1 | 2;
   installed: boolean;
+  installedOrigin?: PetPackageOrigin | null;
+  updateAvailable?: boolean;
+}
+
+export type PetPackageOrigin = "petdex" | "local" | "external";
+
+export interface InstalledPet {
+  slug: string;
+  displayName: string;
+  description: string;
+  kind: string;
+  submittedBy: string;
+  license: string;
+  sourceUrl: string;
+  packageVersion: string;
+  tags: string[];
+  spritesheetPath: string;
+  spriteVersionNumber: 1 | 2;
+  origin: PetPackageOrigin;
+  repairable: boolean;
+  healthy: boolean;
+}
+
+export type PetLibraryView = "all" | "installed" | "favorites";
+
+export interface PetLibraryPet {
+  slug: string;
+  displayName: string;
+  description: string;
+  kind: string;
+  submittedBy: string;
+  license: string;
+  sourceUrl: string;
+  packageVersion: string;
+  tags: string[];
+  spritesheetUrl: string;
+  localSpritesheetPath: string;
+  spriteVersionNumber: 1 | 2;
+  installed: boolean;
+  origin: PetPackageOrigin;
+  repairable: boolean;
+  healthy: boolean;
+  remote: boolean;
+  updateAvailable: boolean;
 }
 
 export interface PetdexManifestResult {
@@ -115,4 +159,9 @@ export interface PetdexUninstallResult {
   slug: string;
   removed: boolean;
   directoryPath: string;
+}
+
+export interface LocalPetImportResult {
+  pet: InstalledPet;
+  replaced: boolean;
 }

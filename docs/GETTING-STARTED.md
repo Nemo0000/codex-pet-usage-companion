@@ -47,7 +47,17 @@ If the official UI has changed or cannot be automated, the package remains insta
 
 Import runs locally and rejects oversized archives, unsafe paths, symlinks, duplicate entries, invalid HTTPS source metadata, incompatible sprite grids, and conflicting package IDs before replacing an existing package.
 
-## 5. Feedback and contributions
+## 5. Create and share a pet package
+
+1. Open **Change pet**, then select **Workshop**.
+2. Choose an installed healthy pet as the starting point. The preview shows the detected v1/v2 sprite grid.
+3. Edit the display name, description, creator, license, source page, package version, and tags. The pet ID and spritesheet stay unchanged.
+4. Choose **Validate draft** to check metadata before exporting. A missing license is shown as a warning because redistribution rights should be explicit.
+5. Choose **Save and install** to keep the edited metadata locally, or **Export ZIP** to create a shareable package containing only **pet.json** and the validated spritesheet.
+
+The workshop is local-only. It does not upload artwork, account information, or package metadata. The exported package must still be reviewed for copyright and license compliance before sharing.
+
+## 6. Feedback and contributions
 
 Please open an [Issue](https://github.com/Nemo0000/codex-pet-usage-companion/issues) with the app version, Windows version, Codex CLI version, expected behavior, and redacted error text. Pull requests for focused fixes, tests, documentation, and translations are welcome.
 

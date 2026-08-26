@@ -16,6 +16,7 @@
     "core:window:allow-set-always-on-top",
     "autostart:default",
     "dialog:allow-open",
+    "dialog:allow-save",
     "opener:default",
     "notification:default"
   ]

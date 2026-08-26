@@ -17,6 +17,7 @@ import {
   ExternalLink,
   FolderOpen,
   Heart,
+  Hammer,
   Info,
   LoaderCircle,
   PackageCheck,
@@ -56,6 +57,7 @@ import type {
   PetLibraryView,
   PetdexManifestResult,
 } from "../types";
+import { PetWorkshop } from "./PetWorkshop";
 
 type ActionMode = "install" | "install-and-use" | "uninstall" | "repair" | "use" | "import";
 type NoticeTone = "success" | "warning" | "error";
@@ -517,6 +519,18 @@ export function CommunityPetsPanel({ language, officialDesktopPath }: { language
     );
   }
 
+  if (view === "workshop") {
+    return (
+      <PetWorkshop
+        language={language}
+        pets={installedPets ?? []}
+        onBack={() => { setView("installed"); setPage(1); }}
+        onPetImported={(pet) => { updateInstalled(pet); setView("workshop"); }}
+        onPetUpdated={updateInstalled}
+      />
+    );
+  }
+
   if (fatalError && library.length === 0) {
     return (
       <section className="petdex-gallery petdex-gallery--state" role="alert">
@@ -561,7 +575,7 @@ export function CommunityPetsPanel({ language, officialDesktopPath }: { language
       </div>
 
       <div className="pet-library-tabs" role="tablist" aria-label={translate(language, "communityPetsTitle") }>
-        {(["all", "installed", "favorites"] as const).map((option) => (
+        {(["all", "installed", "favorites", "workshop"] as const).map((option) => (
           <button
             className={view === option ? "pet-library-tab pet-library-tab--active" : "pet-library-tab"}
             type="button"
@@ -571,7 +585,8 @@ export function CommunityPetsPanel({ language, officialDesktopPath }: { language
             onClick={() => { setView(option); setPage(1); setNotice(null); }}
           >
             {option === "favorites" && <Heart size={12} fill={view === option ? "currentColor" : "none"} aria-hidden="true" />}
-            {translate(language, option === "all" ? "petLibraryAll" : option === "installed" ? "petLibraryInstalled" : "petLibraryFavorites")}
+            {option === "workshop" && <Hammer size={12} aria-hidden="true" />}
+            {translate(language, option === "all" ? "petLibraryAll" : option === "installed" ? "petLibraryInstalled" : option === "favorites" ? "petLibraryFavorites" : "petWorkshopTab")}
             {option === "favorites" && favoriteSlugs.length > 0 && <span>{favoriteSlugs.length}</span>}
           </button>
         ))}

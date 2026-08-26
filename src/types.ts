@@ -117,7 +117,7 @@ export interface InstalledPet {
   healthy: boolean;
 }
 
-export type PetLibraryView = "all" | "installed" | "favorites";
+export type PetLibraryView = "all" | "installed" | "favorites" | "workshop";
 
 export interface PetLibraryPet {
   slug: string;
@@ -164,4 +164,21 @@ export interface PetdexUninstallResult {
 export interface LocalPetImportResult {
   pet: InstalledPet;
   replaced: boolean;
+}
+
+export interface PetWorkshopMetadata {
+  displayName: string;
+  description: string;
+  kind: string;
+  submittedBy: string;
+  license: string;
+  sourceUrl: string;
+  packageVersion: string;
+  tags: string[];
+}
+
+export interface PetWorkshopExportResult {
+  slug: string;
+  destinationPath: string;
+  bytes: number;
 }

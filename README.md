@@ -42,6 +42,7 @@ Codex Pet & Usage Companion is an independent, local-first Windows tray app for 
 - Configure an optional ChatGPT/Codex executable path when automatic discovery is unavailable.
 - Uninstall a locally installed Petdex package without touching official client files.
 - Detect Petdex package updates, repair packages from a trusted recorded source, and keep local favorites on the current device.
+- Open Pet Workshop to preview an installed spritesheet, edit creator and license metadata, validate a draft, save it locally, and export a shareable ZIP package.
 - Choose manual, 1-minute, 5-minute, or 15-minute usage refresh intervals.
 - Get an in-panel warning and best-effort Windows notification when a usage window falls below 20% remaining.
 - Keep the last known usage visible when a later refresh fails, with a clear stale-data state.
@@ -58,7 +59,7 @@ Codex users often need two separate workflows: check subscription rate limits an
 The repository exposes verifiable maintenance and usage signals instead of claiming private adoption numbers:
 
 - GitHub badges above show the current release, stars, license, and CI status.
-- The v0.7.0 release includes a changelog entry, a Windows installer, and a SHA-256 checksum in its notes.
+- The v0.8.0 release includes a changelog entry, a Windows installer, and a SHA-256 checksum in its notes.
 - The CI workflow runs type-checking, tests, and a production web build on every push and pull request.
 - The project does not collect telemetry; public feedback and repository activity remain the honest adoption signals.
 
@@ -200,7 +201,7 @@ The bridge uses only visible Windows UI Automation. Confirm the official desktop
 
 ## Current scope
 
-Version `0.7.0` adds a unified pet library with all, installed, and favorite views; validated local ZIP/folder import; richer attribution and license details; update detection; trusted-source repair; and offline access to installed pets. It retains the Petdex gallery, Windows UI Automation bridge, configurable usage refresh, low-usage alerts, read-only reset-credit visibility, local 24-hour/7-day trends, and reset-completion notifications. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
+Version `0.8.0` adds Pet Workshop: a local editor for installed pet metadata with spritesheet preview, HTTPS and license checks, safe save-and-install, and standard ZIP export. It retains the unified pet library, validated local ZIP/folder import, Petdex gallery, Windows UI Automation bridge, configurable usage refresh, low-usage alerts, read-only reset-credit visibility, local 24-hour/7-day trends, and reset-completion notifications. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
 
 ## Roadmap
 
@@ -208,7 +209,7 @@ Version `0.7.0` adds a unified pet library with all, installed, and favorite vie
 - Add more robust diagnostics that remain privacy-safe.
 - Evaluate additional usage windows and account actions based on official Codex App Server support.
 - Add more interface languages and opt-in trend export.
-- Build a guided Pet Workshop for validating and previewing newly created v2 sprite packages.
+- Add frame-by-frame animation inspection and creator templates to Pet Workshop.
 
 See [CHANGELOG.md](./CHANGELOG.md) for release history.
 

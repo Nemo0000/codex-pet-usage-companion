@@ -4,6 +4,15 @@ All notable changes to Codex Usage Companion are documented here.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-08-26
+
+- Added Pet Workshop with installed-pet selection, local spritesheet preview, and v1/v2 grid context.
+- Added editable package metadata for display name, description, category, creator, license, source URL, version, and tags.
+- Added client-side draft validation plus native desktop validation for HTTPS sources, metadata bounds, spritesheet integrity, and safe package IDs.
+- Added save-and-install for local workshop metadata and ZIP export containing only pet.json and the validated spritesheet.
+- Added English and Simplified Chinese workshop copy, privacy messaging, loading, empty, warning, error, disabled, and narrow-window states.
+- Added 21 frontend tests and retained the existing Rust package safety test coverage.
+
 ## [0.7.0] - 2026-08-25
 
 - Added a unified pet library with all, installed, and favorite views plus persistent local favorites.

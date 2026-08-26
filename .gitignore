@@ -29,6 +29,7 @@ Thumbs.db
 coverage/
 *.tsbuildinfo
 /.playwright-cli/
+output/
 
 # Local planning notes (kept outside the public repository)
 /PLAN.md

@@ -6,12 +6,13 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
-    io::{Cursor, Read},
+    io::{Cursor, Read, Write},
     path::{Component, Path, PathBuf},
     sync::{Mutex, OnceLock},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use zip::ZipArchive;
+use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 
 use crate::codex_pets_directory;
 
@@ -147,6 +148,27 @@ pub(crate) struct InstalledPet {
 pub(crate) struct LocalPetImportResult {
     pet: InstalledPet,
     replaced: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PetWorkshopMetadata {
+    display_name: String,
+    description: String,
+    kind: String,
+    submitted_by: String,
+    license: String,
+    source_url: String,
+    package_version: String,
+    tags: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PetWorkshopExportResult {
+    slug: String,
+    destination_path: String,
+    bytes: u64,
 }
 
 struct LocalPackage {
@@ -1066,6 +1088,163 @@ fn install_local_package(source: &Path) -> Result<LocalPetImportResult, String> 
     Ok(LocalPetImportResult { pet, replaced })
 }
 
+fn workshop_package_from_installed(
+    slug: &str,
+    metadata: &PetWorkshopMetadata,
+) -> Result<LocalPackage, String> {
+    if !valid_slug(slug) {
+        return Err("PETDEX_NOT_FOUND::The selected pet ID is invalid".into());
+    }
+    let pets_directory = codex_pets_directory()?;
+    let source = pets_directory.join(slug);
+    let manifest_bytes = read_bounded_file(
+        &source.join("pet.json"),
+        MAX_PET_JSON_BYTES,
+        "PET_IMPORT_MANIFEST",
+    )?;
+    let current = parse_local_definition(&manifest_bytes)?;
+    let spritesheet_path =
+        fs::canonicalize(source.join(&current.spritesheet_path)).map_err(|error| {
+            format!("PET_IMPORT_SPRITESHEET::Could not resolve the installed spritesheet ({error})")
+        })?;
+    let source_root = fs::canonicalize(&source).map_err(|error| {
+        format!("PET_IMPORT_SOURCE::Could not resolve the installed pet folder ({error})")
+    })?;
+    if !spritesheet_path.starts_with(&source_root) {
+        return Err("PET_IMPORT_PATH::The spritesheet must stay inside the pet folder".into());
+    }
+    let spritesheet = read_bounded_file(
+        &spritesheet_path,
+        MAX_SPRITESHEET_BYTES,
+        "PET_IMPORT_SPRITESHEET",
+    )?;
+    let extension = validate_spritesheet(&spritesheet, current.sprite_version_number)
+        .map_err(|error| error.replacen("PETDEX_", "PET_IMPORT_", 1))?;
+    let candidate = json!({
+        "id": slug,
+        "displayName": metadata.display_name,
+        "description": metadata.description,
+        "kind": metadata.kind,
+        "submittedBy": metadata.submitted_by,
+        "license": metadata.license,
+        "sourceUrl": metadata.source_url,
+        "packageVersion": metadata.package_version,
+        "tags": metadata.tags,
+        "spriteVersionNumber": current.sprite_version_number,
+        "spritesheetPath": format!("spritesheet.{extension}"),
+    });
+    let definition =
+        parse_local_definition(&serde_json::to_vec(&candidate).map_err(|error| {
+            format!("PET_IMPORT_MANIFEST::Could not prepare metadata ({error})")
+        })?)?;
+    local_package_from_parts(definition, spritesheet)
+}
+
+fn write_workshop_package(
+    package: &LocalPackage,
+    destination: &Path,
+    source_path: &str,
+) -> Result<InstalledPet, String> {
+    let parent = destination
+        .parent()
+        .ok_or_else(|| "PET_DIRECTORY::The pet directory has no parent".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("PET_DIRECTORY::Could not prepare the pet package ({error})"))?;
+    let staging = unique_work_directory(parent, "codex-usage-companion-workshop", &package.slug);
+    fs::create_dir(&staging).map_err(|error| {
+        format!("PET_DIRECTORY::Could not prepare the workshop package ({error})")
+    })?;
+    let spritesheet_name = format!("spritesheet.{}", package.spritesheet_extension);
+    let manifest_bytes =
+        serde_json::to_vec_pretty(&safe_local_manifest(package, &spritesheet_name))
+            .map_err(|error| format!("PET_IMPORT_MANIFEST::Could not write pet.json ({error})"))?;
+    let companion_metadata = CompanionPackageMetadata {
+        schema_version: 1,
+        origin: "local".into(),
+        display_name: package.display_name.clone(),
+        sprite_version_number: package.sprite_version_number,
+        spritesheet_name: spritesheet_name.clone(),
+        source_path: source_path.to_string(),
+        source_url: package.source_url.clone(),
+        source_spritesheet_url: String::new(),
+        submitted_by: package.submitted_by.clone(),
+        kind: package.kind.clone(),
+        license: package.license.clone(),
+        package_version: package.package_version.clone(),
+        tags: package.tags.clone(),
+        spritesheet_sha256: sha256_hex(&package.spritesheet),
+        installed_at: now_millis(),
+    };
+    let companion_bytes = serde_json::to_vec_pretty(&companion_metadata).map_err(|error| {
+        format!("PET_IMPORT_MANIFEST::Could not write companion metadata ({error})")
+    })?;
+    let write_result = fs::write(staging.join(&spritesheet_name), &package.spritesheet)
+        .and_then(|_| fs::write(staging.join(COMPANION_METADATA_FILE), companion_bytes))
+        .and_then(|_| fs::write(staging.join("pet.json"), manifest_bytes));
+    if let Err(error) = write_result {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!(
+            "PET_WRITE::Could not write the workshop package ({error})"
+        ));
+    }
+    if let Err(error) = replace_package_directory(&staging, destination) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(error);
+    }
+    installed_pet_from_directory(destination)
+}
+
+fn export_workshop_package(
+    package: &LocalPackage,
+    destination: &Path,
+) -> Result<PetWorkshopExportResult, String> {
+    let mut destination = destination.to_path_buf();
+    if destination
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_none()
+    {
+        destination.set_extension("zip");
+    }
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .ok_or_else(|| "PET_EXPORT_DESTINATION::The export destination is invalid".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| {
+        format!("PET_EXPORT_DESTINATION::Could not prepare the destination ({error})")
+    })?;
+    let file = File::create(&destination)
+        .map_err(|error| format!("PET_EXPORT_DESTINATION::Could not create the ZIP ({error})"))?;
+    let mut archive = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let spritesheet_name = format!("spritesheet.{}", package.spritesheet_extension);
+    let manifest = serde_json::to_vec_pretty(&safe_local_manifest(package, &spritesheet_name))
+        .map_err(|error| format!("PET_EXPORT_MANIFEST::Could not serialize pet.json ({error})"))?;
+    archive
+        .start_file("pet.json", options)
+        .map_err(|error| format!("PET_EXPORT_WRITE::Could not write the ZIP ({error})"))?;
+    archive
+        .write_all(&manifest)
+        .map_err(|error| format!("PET_EXPORT_WRITE::Could not write the ZIP ({error})"))?;
+    archive
+        .start_file(&spritesheet_name, options)
+        .map_err(|error| format!("PET_EXPORT_WRITE::Could not write the ZIP ({error})"))?;
+    archive
+        .write_all(&package.spritesheet)
+        .map_err(|error| format!("PET_EXPORT_WRITE::Could not write the ZIP ({error})"))?;
+    archive
+        .finish()
+        .map_err(|error| format!("PET_EXPORT_WRITE::Could not finish the ZIP ({error})"))?;
+    let bytes = fs::metadata(&destination)
+        .map_err(|error| format!("PET_EXPORT_WRITE::Could not inspect the ZIP ({error})"))?
+        .len();
+    Ok(PetWorkshopExportResult {
+        slug: package.slug.clone(),
+        destination_path: destination.to_string_lossy().into_owned(),
+        bytes,
+    })
+}
+
 fn write_petdex_companion_metadata(
     staging: &Path,
     pet: &RemotePet,
@@ -1219,6 +1398,37 @@ pub(crate) async fn import_local_pet_package(
 }
 
 #[tauri::command]
+pub(crate) async fn update_installed_pet_metadata(
+    slug: String,
+    metadata: PetWorkshopMetadata,
+) -> Result<InstalledPet, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let package = workshop_package_from_installed(&slug, &metadata)?;
+        let destination = codex_pets_directory()?.join(&slug);
+        write_workshop_package(&package, &destination, "")
+    })
+    .await
+    .map_err(|error| format!("PETDEX_TASK::{error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn export_pet_package(
+    slug: String,
+    metadata: PetWorkshopMetadata,
+    destination_path: String,
+) -> Result<PetWorkshopExportResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if destination_path.trim().is_empty() || destination_path.len() > 32_768 {
+            return Err("PET_EXPORT_DESTINATION::The export destination is invalid".to_string());
+        }
+        let package = workshop_package_from_installed(&slug, &metadata)?;
+        export_workshop_package(&package, Path::new(&destination_path))
+    })
+    .await
+    .map_err(|error| format!("PETDEX_TASK::{error}"))?
+}
+
+#[tauri::command]
 pub(crate) async fn list_installed_pets() -> Result<Vec<InstalledPet>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pets_directory = codex_pets_directory()?;
@@ -1323,10 +1533,10 @@ pub(crate) async fn uninstall_petdex_pet(slug: String) -> Result<PetdexUninstall
 #[cfg(test)]
 mod tests {
     use super::{
-        download_limited, fetch_remote_manifest, http_client, invalid_managed_pet,
-        local_package_from_zip, parse_local_definition, relative_spritesheet_path, valid_slug,
-        validate_asset_url, validate_spritesheet, CompanionPackageMetadata,
-        COMPANION_METADATA_FILE, MAX_SPRITESHEET_BYTES,
+        download_limited, export_workshop_package, fetch_remote_manifest, http_client,
+        invalid_managed_pet, local_package_from_zip, parse_local_definition,
+        relative_spritesheet_path, valid_slug, validate_asset_url, validate_spritesheet,
+        CompanionPackageMetadata, LocalPackage, COMPANION_METADATA_FILE, MAX_SPRITESHEET_BYTES,
     };
     use image::{DynamicImage, ImageFormat, RgbaImage};
     use std::{
@@ -1414,6 +1624,36 @@ mod tests {
         assert_eq!(package.sprite_version_number, 2);
         assert_eq!(package.spritesheet_extension, "png");
         fs::remove_file(path).expect("test ZIP should be removed");
+    }
+
+    #[test]
+    fn exports_a_validated_workshop_package() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock should be valid")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("codex-pet-workshop-{stamp}.zip"));
+        let package = LocalPackage {
+            slug: "local-fox".into(),
+            display_name: "Local Fox".into(),
+            description: "Workshop export".into(),
+            kind: "character".into(),
+            submitted_by: "Community".into(),
+            license: "CC BY 4.0".into(),
+            source_url: "https://example.com/local-fox".into(),
+            package_version: "1.0.0".into(),
+            tags: vec!["fox".into()],
+            sprite_version_number: 2,
+            spritesheet_extension: "png",
+            spritesheet: valid_v2_png(),
+        };
+        let result = export_workshop_package(&package, &path).expect("workshop ZIP should export");
+        assert_eq!(result.slug, "local-fox");
+        assert!(result.bytes > 0);
+        let imported = local_package_from_zip(&path).expect("exported ZIP should re-import");
+        assert_eq!(imported.display_name, "Local Fox");
+        assert_eq!(imported.sprite_version_number, 2);
+        fs::remove_file(path).expect("exported ZIP should be removed");
     }
 
     #[test]

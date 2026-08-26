@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   DashboardSnapshot,
@@ -10,6 +10,8 @@ import type {
   PetdexInstallResult,
   PetdexManifestResult,
   PetdexUninstallResult,
+  PetWorkshopExportResult,
+  PetWorkshopMetadata,
 } from "../types";
 
 export function isTauriRuntime(): boolean {
@@ -178,6 +180,44 @@ export async function chooseAndImportLocalPet(
   );
   if (!sourcePath || Array.isArray(sourcePath)) return null;
   return invoke<LocalPetImportResult>("import_local_pet_package", { sourcePath });
+}
+
+export async function updateInstalledPetMetadata(
+  slug: string,
+  metadata: PetWorkshopMetadata,
+): Promise<InstalledPet> {
+  if (!/^[A-Za-z0-9_-]{1,96}$/.test(slug)) {
+    throw new Error("PETDEX_NOT_FOUND::The selected pet ID is invalid");
+  }
+  if (!isTauriRuntime()) {
+    throw new Error("RUNTIME_UNAVAILABLE::Pet workshop requires the desktop app");
+  }
+  return invoke<InstalledPet>("update_installed_pet_metadata", { slug, metadata });
+}
+
+export async function exportPetPackage(
+  slug: string,
+  metadata: PetWorkshopMetadata,
+  title: string,
+): Promise<PetWorkshopExportResult | null> {
+  if (!/^[A-Za-z0-9_-]{1,96}$/.test(slug)) {
+    throw new Error("PETDEX_NOT_FOUND::The selected pet ID is invalid");
+  }
+  if (!isTauriRuntime()) {
+    throw new Error("RUNTIME_UNAVAILABLE::Pet export requires the desktop app");
+  }
+  const safeName = metadata.displayName.trim().replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "") || slug;
+  const destinationPath = await save({
+    title,
+    defaultPath: `${safeName}.zip`,
+    filters: [{ name: "Codex pet package", extensions: ["zip"] }],
+  });
+  if (!destinationPath) return null;
+  return invoke<PetWorkshopExportResult>("export_pet_package", {
+    slug,
+    metadata,
+    destinationPath,
+  });
 }
 
 export async function repairInstalledPet(slug: string): Promise<InstalledPet> {

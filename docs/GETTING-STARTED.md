@@ -25,6 +25,10 @@ The app uses the local Codex App Server. It does not read browser cookies or sto
 - If a refresh fails, the last known values remain visible and are marked as potentially stale.
 - The **Usage insights** section shows reset credits as read-only data and never offers a redeem action.
 - Open **Settings > Data & privacy** to enable or disable local history, choose a 24-hour or 7-day chart, clear saved samples, and control reset-completion notifications.
+- Open **Settings > App updates** to enable automatic checks or check manually. The tray menu also provides **Check for updates**.
+- When a release is available, review its notes and confirm **Download and install**. The app verifies the release signature before starting the installer.
+
+> v0.8.0 and earlier do not include the updater. Install v0.8.1 manually once; later signed releases can update from inside the app.
 
 Local history samples successful refreshes at most every five minutes, retains at most seven days, excludes account and sign-in data, and never leaves this device. A missing reset-credit field remains unknown rather than being shown as zero.
 

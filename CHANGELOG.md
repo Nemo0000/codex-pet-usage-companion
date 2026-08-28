@@ -4,6 +4,14 @@ All notable changes to Codex Usage Companion are documented here.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-08-28
+
+- Added automatic signed update checks shortly after launch and every six hours, with an opt-out setting and no telemetry.
+- Added manual update checks in Settings and the tray menu, including current-version, up-to-date, available, and network-error states.
+- Added an in-app release summary and user-confirmed download/install flow with progress feedback and cryptographic signature verification.
+- Added a duplicate-safe Windows notification for newly discovered versions and an unobtrusive homepage update banner.
+- Added release tooling that prepares the Windows installer, signature, and static `latest.json` manifest for GitHub Releases.
+
 ## [0.8.0] - 2026-08-26
 
 - Added Pet Workshop with installed-pet selection, local spritesheet preview, and v1/v2 grid context.

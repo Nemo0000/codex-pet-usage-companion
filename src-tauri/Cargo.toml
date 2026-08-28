@@ -1,6 +1,6 @@
 [package]
 name = "codex-usage-companion"
-version = "0.8.0"
+version = "0.8.1"
 description = "A local-first Windows companion for switching Codex pets and viewing usage limits"
 authors = ["Codex Pet & Usage Companion contributors"]
 edition = "2021"
@@ -26,3 +26,4 @@ tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
 thiserror = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+tauri-plugin-updater = "2.10.1"

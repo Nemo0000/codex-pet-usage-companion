@@ -17,6 +17,7 @@ import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api
 import { listen } from "@tauri-apps/api/event";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { BrandMark } from "./components/BrandMark";
+import { AppUpdateBanner, AppUpdatePrompt } from "./components/AppUpdateNotice";
 import { LimitCard } from "./components/LimitCard";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { StatePanel } from "./components/StatePanel";
@@ -47,8 +48,18 @@ import {
   restartAppServer,
   waitForChatGptLogin,
 } from "./lib/platform";
-import { sendLowUsageNotification, sendUsageResetNotification } from "./lib/notifications";
-import type { DashboardSnapshot, UsageHistoryPoint, UserSettings } from "./types";
+import {
+  sendLowUsageNotification,
+  sendUpdateAvailableNotification,
+  sendUsageResetNotification,
+} from "./lib/notifications";
+import {
+  checkForAppUpdate,
+  getCurrentAppVersion,
+  installPendingAppUpdate,
+  UPDATE_CHECK_INTERVAL_MS,
+} from "./lib/app-updates";
+import type { AppUpdateState, DashboardSnapshot, UsageHistoryPoint, UserSettings } from "./types";
 
 type ViewStatus = "loading" | "ready" | "empty" | "unauthenticated" | "login-pending" | "error";
 type PanelView = "settings" | "community";
@@ -56,6 +67,7 @@ type PanelView = "settings" | "community";
 const SETTINGS_KEY = "codex-usage-companion.settings.v1";
 const WINDOW_POSITION_KEY = "codex-usage-companion.position.v1";
 const LAST_RESET_NOTIFICATION_KEY = "codex-usage-companion.last-reset-notification.v1";
+const LAST_UPDATE_NOTIFICATION_KEY = "codex-usage-companion.last-update-notification.v1";
 const DEFAULT_SETTINGS: UserSettings = {
   language: navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en",
   theme: "system",
@@ -66,6 +78,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   usageHistoryEnabled: true,
   usageHistoryDays: 1,
   resetNotifications: true,
+  automaticUpdateChecks: true,
   officialDesktopPath: "",
 };
 
@@ -94,6 +107,9 @@ function loadSettings(): UserSettings {
         ? parsed.usageHistoryDays
         : DEFAULT_SETTINGS.usageHistoryDays,
       resetNotifications: typeof parsed?.resetNotifications === "boolean" ? parsed.resetNotifications : DEFAULT_SETTINGS.resetNotifications,
+      automaticUpdateChecks: typeof parsed?.automaticUpdateChecks === "boolean"
+        ? parsed.automaticUpdateChecks
+        : DEFAULT_SETTINGS.automaticUpdateChecks,
       officialDesktopPath: typeof parsed?.officialDesktopPath === "string" ? parsed.officialDesktopPath : DEFAULT_SETTINGS.officialDesktopPath,
     };
   } catch {
@@ -155,10 +171,21 @@ export default function App() {
   const [nextRefreshAt, setNextRefreshAt] = useState<number | null>(null);
   const [autostart, setAutostart] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
+  const [updatePromptOpen, setUpdatePromptOpen] = useState(false);
+  const [updateState, setUpdateState] = useState<AppUpdateState>({
+    status: "idle",
+    currentVersion: "—",
+    info: null,
+    progress: null,
+    error: null,
+    lastCheckedAt: null,
+  });
   const snapshotRef = useRef<DashboardSnapshot | null>(null);
   const refreshInFlight = useRef<Promise<void> | null>(null);
+  const updateCheckInFlight = useRef<Promise<void> | null>(null);
   const lowAlertKey = useRef<string | null>(null);
   const resetAlertKey = useRef<string | null>(readLocalStorage(LAST_RESET_NOTIFICATION_KEY));
+  const updateAlertVersion = useRef<string | null>(readLocalStorage(LAST_UPDATE_NOTIFICATION_KEY));
   const language = settings.language;
   const appWindow = useMemo(() => (isTauriRuntime() ? getCurrentWindow() : null), []);
 
@@ -248,9 +275,73 @@ export default function App() {
     }
   }, [commitSnapshot, settings.refreshIntervalMinutes]);
 
+  const checkUpdates = useCallback(async (automatic = false) => {
+    if (updateCheckInFlight.current) return updateCheckInFlight.current;
+    const request = (async () => {
+      setUpdateState((current) => ({
+        ...current,
+        status: "checking",
+        progress: null,
+        error: null,
+      }));
+      try {
+        const currentVersion = await getCurrentAppVersion();
+        const info = await checkForAppUpdate();
+        const checkedAt = Date.now();
+        setUpdateState({
+          status: info ? "available" : "up-to-date",
+          currentVersion,
+          info,
+          progress: null,
+          error: null,
+          lastCheckedAt: checkedAt,
+        });
+        if (automatic && info && updateAlertVersion.current !== info.version) {
+          updateAlertVersion.current = info.version;
+          try {
+            localStorage.setItem(LAST_UPDATE_NOTIFICATION_KEY, info.version);
+          } catch {
+            // A storage failure may repeat the notification, but must not block the update check.
+          }
+          void sendUpdateAvailableNotification(language, info.version);
+        }
+      } catch {
+        setUpdateState((current) => ({
+          ...current,
+          status: "error",
+          progress: null,
+          error: translate(language, "updateCheckFailed"),
+          lastCheckedAt: Date.now(),
+        }));
+      }
+    })();
+    updateCheckInFlight.current = request;
+    try {
+      await request;
+    } finally {
+      if (updateCheckInFlight.current === request) updateCheckInFlight.current = null;
+    }
+  }, [language]);
+
   useEffect(() => {
     void refresh();
   }, []); // Run once; later refreshes are timer/event driven.
+
+  useEffect(() => {
+    void getCurrentAppVersion().then((currentVersion) => {
+      setUpdateState((current) => ({ ...current, currentVersion }));
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!settings.automaticUpdateChecks) return;
+    const initialCheck = window.setTimeout(() => void checkUpdates(true), 4_000);
+    const interval = window.setInterval(() => void checkUpdates(true), UPDATE_CHECK_INTERVAL_MS);
+    return () => {
+      window.clearTimeout(initialCheck);
+      window.clearInterval(interval);
+    };
+  }, [checkUpdates, settings.automaticUpdateChecks]);
 
   useEffect(() => {
     const clock = window.setInterval(() => setNow(Date.now()), 1_000);
@@ -271,12 +362,27 @@ export default function App() {
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    let dispose: (() => void) | undefined;
+    let disposeRefresh: (() => void) | undefined;
+    let disposeUpdate: (() => void) | undefined;
     void listen("refresh-requested", () => void refresh(true)).then((unlisten) => {
-      dispose = unlisten;
+      disposeRefresh = unlisten;
     });
-    return () => dispose?.();
-  }, [refresh]);
+    void listen("check-update-requested", () => {
+      if (settings.compact) {
+        setSettings((current) => ({ ...current, compact: false }));
+        void appWindow?.setSize(new LogicalSize(380, 560));
+      }
+      setPanelView("settings");
+      setSettingsOpen(true);
+      void checkUpdates(false);
+    }).then((unlisten) => {
+      disposeUpdate = unlisten;
+    });
+    return () => {
+      disposeRefresh?.();
+      disposeUpdate?.();
+    };
+  }, [appWindow, checkUpdates, refresh, settings.compact]);
 
   useEffect(() => {
     if (!settings.lowUsageAlerts || !lowestLimit || lowestLimit.remainingPercent > 20) {
@@ -409,6 +515,37 @@ export default function App() {
     }
   };
 
+  const handleReviewUpdate = () => {
+    setSettingsOpen(false);
+    setUpdatePromptOpen(true);
+  };
+
+  const handleInstallUpdate = async () => {
+    setUpdateState((current) => ({
+      ...current,
+      status: "downloading",
+      progress: { downloadedBytes: 0, totalBytes: null, percent: null },
+      error: null,
+    }));
+    try {
+      await installPendingAppUpdate((progress, phase) => {
+        setUpdateState((current) => ({
+          ...current,
+          status: phase,
+          progress,
+          error: null,
+        }));
+      });
+    } catch {
+      setUpdateState((current) => ({
+        ...current,
+        status: "error",
+        progress: null,
+        error: translate(language, "updateInstallFailed"),
+      }));
+    }
+  };
+
   const hideWindow = () => void appWindow?.hide();
   const formattedTime = snapshot
     ? new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(snapshot.fetchedAt)
@@ -467,6 +604,7 @@ export default function App() {
         </header>
 
         <div className="panel-content">
+          <AppUpdateBanner language={language} state={updateState} onReview={handleReviewUpdate} />
           {status === "loading" && <LoadingPanel language={language} />}
 
           {(status === "unauthenticated" || status === "login-pending") && (
@@ -595,11 +733,22 @@ export default function App() {
           autostart={autostart}
           alwaysOnTop={alwaysOnTop}
           historySampleCount={historySampleCount}
+          updateState={updateState}
           onChange={setSettings}
           onAutostartChange={handleAutostartChange}
           onAlwaysOnTopChange={handleAlwaysOnTopChange}
           onClearHistory={handleClearHistory}
+          onCheckForUpdates={() => void checkUpdates(false)}
+          onReviewUpdate={handleReviewUpdate}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {updatePromptOpen && (
+        <AppUpdatePrompt
+          language={language}
+          state={updateState}
+          onInstall={() => void handleInstallUpdate()}
+          onClose={() => setUpdatePromptOpen(false)}
         />
       )}
     </main>

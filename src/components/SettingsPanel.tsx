@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Trash2, X } from "lucide-react";
+import { CheckCircle2, Download, LoaderCircle, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { translate } from "../i18n";
 import { CommunityPetsPanel } from "./CommunityPetsPanel";
-import type { Language, MetricPreference, ThemePreference, UserSettings } from "../types";
+import type { AppUpdateState, Language, MetricPreference, ThemePreference, UserSettings } from "../types";
 
 interface SettingsPanelProps {
   settings: UserSettings;
@@ -10,10 +10,13 @@ interface SettingsPanelProps {
   autostart: boolean;
   alwaysOnTop: boolean;
   historySampleCount: number;
+  updateState: AppUpdateState;
   onChange: (settings: UserSettings) => void;
   onAutostartChange: (enabled: boolean) => Promise<void>;
   onAlwaysOnTopChange: (enabled: boolean) => Promise<void>;
   onClearHistory: () => void;
+  onCheckForUpdates: () => void;
+  onReviewUpdate: () => void;
   onClose: () => void;
 }
 
@@ -51,10 +54,13 @@ export function SettingsPanel({
   autostart,
   alwaysOnTop,
   historySampleCount,
+  updateState,
   onChange,
   onAutostartChange,
   onAlwaysOnTopChange,
   onClearHistory,
+  onCheckForUpdates,
+  onReviewUpdate,
   onClose,
 }: SettingsPanelProps) {
   const { language } = settings;
@@ -63,6 +69,12 @@ export function SettingsPanel({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [activeView, setActiveView] = useState<"settings" | "community">(initialView);
   const [historyCleared, setHistoryCleared] = useState(false);
+  const updateBusy = updateState.status === "checking" || updateState.status === "downloading" || updateState.status === "installing";
+  const lastCheckedLabel = updateState.lastCheckedAt
+    ? translate(language, "updateLastChecked", {
+        time: new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(updateState.lastCheckedAt),
+      })
+    : translate(language, "updateNeverChecked");
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -259,6 +271,54 @@ export function SettingsPanel({
                   label={translate(language, "lowUsageAlerts")}
                   hint={translate(language, "lowUsageAlertsHint")}
                 />
+              </fieldset>
+
+              <fieldset>
+                <legend>{translate(language, "appUpdates")}</legend>
+                <Switch
+                  checked={settings.automaticUpdateChecks}
+                  onChange={(enabled) => onChange({ ...settings, automaticUpdateChecks: enabled })}
+                  label={translate(language, "automaticUpdateChecks")}
+                  hint={translate(language, "automaticUpdateChecksHint")}
+                />
+                <div className="setting-row setting-row--update">
+                  <span>
+                    <strong>{translate(language, "currentVersion", { version: updateState.currentVersion })}</strong>
+                    <small>{lastCheckedLabel}</small>
+                  </span>
+                  <button className="update-check-button" type="button" disabled={updateBusy} onClick={onCheckForUpdates}>
+                    {updateState.status === "checking"
+                      ? <LoaderCircle className="spin" size={14} aria-hidden="true" />
+                      : <RefreshCw size={14} aria-hidden="true" />}
+                    {translate(language, updateState.status === "checking" ? "updateChecking" : "checkForUpdates")}
+                  </button>
+                </div>
+                {updateState.status === "up-to-date" && (
+                  <div className="update-setting-status update-setting-status--success" role="status">
+                    <CheckCircle2 size={15} aria-hidden="true" />
+                    <span>
+                      <strong>{translate(language, "updateUpToDate")}</strong>
+                      <small>{translate(language, "updateUpToDateHint", { version: updateState.currentVersion })}</small>
+                    </span>
+                  </div>
+                )}
+                {updateState.info && ["available", "downloading", "installing"].includes(updateState.status) && (
+                  <div className="update-setting-status update-setting-status--available" role="status">
+                    <Sparkles size={15} aria-hidden="true" />
+                    <span>
+                      <strong>{translate(language, "updateAvailable", { version: updateState.info.version })}</strong>
+                      <small>{translate(language, "updateAvailableHint")}</small>
+                    </span>
+                    <button className="primary-button" type="button" disabled={updateBusy} onClick={onReviewUpdate}>
+                      <Download size={14} aria-hidden="true" />
+                      {translate(language, "updateReview")}
+                    </button>
+                  </div>
+                )}
+                {updateState.status === "error" && updateState.error && (
+                  <p className="settings-error" role="alert">{updateState.error}</p>
+                )}
+                <p className="update-privacy-hint">{translate(language, "updatePrivacyHint")}</p>
               </fieldset>
 
               <fieldset>

@@ -50,3 +50,13 @@ export async function sendUsageResetNotification(
     }),
   );
 }
+
+export async function sendUpdateAvailableNotification(
+  language: Language,
+  version: string,
+): Promise<boolean> {
+  return sendSafeNotification(
+    translate(language, "updateNotificationTitle"),
+    translate(language, "updateNotificationBody", { version }),
+  );
+}

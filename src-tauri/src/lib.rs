@@ -767,9 +767,16 @@ fn toggle_main_window(app: &AppHandle) {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Show panel", true, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh", "Refresh usage", true, None::<&str>)?;
+    let check_updates = MenuItem::with_id(
+        app,
+        "check_updates",
+        "Check for updates",
+        true,
+        None::<&str>,
+    )?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &refresh, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &refresh, &check_updates, &separator, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
@@ -780,6 +787,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "refresh" => {
                 show_main_window(app);
                 let _ = app.emit("refresh-requested", ());
+            }
+            "check_updates" => {
+                show_main_window(app);
+                let _ = app.emit("check-update-requested", ());
             }
             "quit" => app.exit(0),
             _ => {}
@@ -825,6 +836,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .args(["--autostart"])

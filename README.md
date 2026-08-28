@@ -49,6 +49,7 @@ Codex Pet & Usage Companion is an independent, local-first Windows tray app for 
 - See reset-credit availability as read-only data without exposing account actions.
 - Build a private 24-hour or 7-day usage trend stored only on the current device.
 - Get an optional notification when a usage cycle resets or clearly recovers.
+- Stay current with signed update checks, an in-app release summary, and user-confirmed automatic installation.
 
 ## Why this exists
 
@@ -59,7 +60,7 @@ Codex users often need two separate workflows: check subscription rate limits an
 The repository exposes verifiable maintenance and usage signals instead of claiming private adoption numbers:
 
 - GitHub badges above show the current release, stars, license, and CI status.
-- The v0.8.0 release includes a changelog entry, a Windows installer, and a SHA-256 checksum in its notes.
+- The v0.8.1 release includes a changelog entry, a Windows installer, an updater signature, and a SHA-256 checksum in its notes.
 - The CI workflow runs type-checking, tests, and a production web build on every push and pull request.
 - The project does not collect telemetry; public feedback and repository activity remain the honest adoption signals.
 
@@ -107,13 +108,14 @@ The app records a small sidecar only for packages it installs or imports. It con
 
 Download the latest Windows x64 installer from [GitHub Releases](https://github.com/Nemo0000/codex-pet-usage-companion/releases).
 
-The installers are currently unsigned. Windows may display a warning before installation; users should verify the release source and checksum before running a downloaded installer.
+The installer does not yet carry a commercial Windows Authenticode certificate, so Windows may display a warning on first install. In-app updates are separately signed and verified against the public key embedded in the app before installation.
 
 ## Documentation
 
 - [Getting started (English)](docs/GETTING-STARTED.md)
 - [使用教程（简体中文）](docs/GETTING-STARTED.zh-CN.md)
 - [中文项目说明](README.zh-CN.md)
+- [Release and updater guide](docs/RELEASING.md)
 - [Codex community post draft](docs/CODEX-COMMUNITY-POST.md)
 
 ## Requirements
@@ -139,6 +141,8 @@ codex app-server --help
 3. Launch Codex Pet & Usage Companion from the Start menu or desktop shortcut.
 4. If Codex is not signed in, choose **Reconnect** and complete the official browser flow.
 5. Use the tray icon to show or hide the panel. Closing the panel hides it instead of exiting the app.
+
+Starting with v0.8.1, the app checks GitHub Releases shortly after launch and every six hours. Use **Settings > App updates** or **Check for updates** in the tray menu for a manual check. The app shows release notes and asks for confirmation before downloading and installing a signature-verified update. Users on v0.8.0 or earlier need to install v0.8.1 manually once.
 
 For **Install and use**, keep the official desktop app installed. The companion first tries standard Windows locations, then the optional path in Settings. You can still open Settings > Pets manually if the official UI does not expose the expected controls.
 

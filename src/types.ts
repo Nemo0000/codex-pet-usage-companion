@@ -66,7 +66,39 @@ export interface UserSettings {
   usageHistoryEnabled: boolean;
   usageHistoryDays: 1 | 7;
   resetNotifications: boolean;
+  automaticUpdateChecks: boolean;
   officialDesktopPath: string;
+}
+
+export interface AppUpdateInfo {
+  currentVersion: string;
+  version: string;
+  date: string | null;
+  body: string;
+}
+
+export interface AppUpdateProgress {
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+}
+
+export type AppUpdateStatus =
+  | "idle"
+  | "checking"
+  | "available"
+  | "up-to-date"
+  | "downloading"
+  | "installing"
+  | "error";
+
+export interface AppUpdateState {
+  status: AppUpdateStatus;
+  currentVersion: string;
+  info: AppUpdateInfo | null;
+  progress: AppUpdateProgress | null;
+  error: string | null;
+  lastCheckedAt: number | null;
 }
 
 export interface UsageHistoryPoint {

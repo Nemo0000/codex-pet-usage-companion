@@ -214,3 +214,31 @@ export interface PetWorkshopExportResult {
   destinationPath: string;
   bytes: number;
 }
+
+export interface PetSpriteFrameInspection {
+  row: number;
+  frame: number;
+  visiblePixels: number;
+  coveragePercent: number;
+  touchesEdge: boolean;
+}
+
+export interface PetSpriteInspection {
+  spriteVersionNumber: 1 | 2;
+  format: "png" | "webp";
+  width: number;
+  height: number;
+  columns: 8;
+  rows: number;
+  frameWidth: number;
+  frameHeight: number;
+  emptyFrameCount: number;
+  edgeFrameCount: number;
+  frames: PetSpriteFrameInspection[];
+}
+
+export interface PetCreatorTemplateExportResult {
+  spriteVersionNumber: 1 | 2;
+  destinationPath: string;
+  bytes: number;
+}

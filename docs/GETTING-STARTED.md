@@ -54,12 +54,14 @@ Import runs locally and rejects oversized archives, unsafe paths, symlinks, dupl
 ## 5. Create and share a pet package
 
 1. Open **Change pet**, then select **Workshop**.
-2. Choose an installed healthy pet as the starting point. The preview shows the detected v1/v2 sprite grid.
-3. Edit the display name, description, creator, license, source page, package version, and tags. The pet ID and spritesheet stay unchanged.
-4. Choose **Validate draft** to check metadata before exporting. A missing license is shown as a warning because redistribution rights should be explicit.
-5. Choose **Save and install** to keep the edited metadata locally, or **Export ZIP** to create a shareable package containing only **pet.json** and the validated spritesheet.
+2. Choose an installed healthy pet as the starting point. Select any animation row and frame, or use playback and speed controls to inspect the detected v1/v2 sprite grid.
+3. Review **Spritesheet QA**. Structural failures stop unsafe exports; transparent frames and edge-touching artwork are reported as warnings for manual review.
+4. Edit the display name, description, creator, license, source page, package version, and tags. The pet ID and spritesheet stay unchanged.
+5. Choose **Validate draft** to check metadata before exporting. A missing license is shown as a warning because redistribution rights should be explicit.
+6. Choose **Save and install** to keep the edited metadata locally, or **Export ZIP** to create a shareable package containing only **pet.json** and the validated spritesheet.
+7. To start new artwork, export a v1 or v2 **Creator template**. It contains a transparent standard grid, starter pet.json, and an offline guide, and is never installed automatically.
 
-The workshop is local-only. It does not upload artwork, account information, or package metadata. The exported package must still be reviewed for copyright and license compliance before sharing.
+The workshop is local-only. It does not upload artwork, account information, or package metadata. Unsaved edits are protected when switching pets or leaving the workshop. The exported package must still be reviewed for copyright and license compliance before sharing.
 
 ## 6. Feedback and contributions
 

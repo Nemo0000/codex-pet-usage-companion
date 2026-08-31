@@ -594,6 +594,9 @@ export default function App() {
             <button className="icon-button" type="button" onClick={() => void handleCompactToggle()} aria-label={translate(language, "compact")} disabled={status !== "ready" || limits.length === 0}>
               <ChevronsDownUp size={17} aria-hidden="true" />
             </button>
+            <button className="icon-button" type="button" onClick={() => openPanel("community")} aria-label={translate(language, "changePet")}>
+              <PawPrint size={17} aria-hidden="true" />
+            </button>
             <button className="icon-button" type="button" onClick={() => openPanel("settings")} aria-label={translate(language, "settings")}>
               <Settings size={17} aria-hidden="true" />
             </button>

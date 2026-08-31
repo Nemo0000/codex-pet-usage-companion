@@ -1,4 +1,4 @@
-use image::{ImageFormat, ImageReader};
+use image::{DynamicImage, ImageFormat, ImageReader, RgbaImage};
 use reqwest::{blocking::Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -167,6 +167,40 @@ pub(crate) struct PetWorkshopMetadata {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PetWorkshopExportResult {
     slug: String,
+    destination_path: String,
+    bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PetSpriteFrameInspection {
+    row: u8,
+    frame: u8,
+    visible_pixels: u32,
+    coverage_percent: f32,
+    touches_edge: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PetSpriteInspection {
+    sprite_version_number: u8,
+    format: String,
+    width: u32,
+    height: u32,
+    columns: u8,
+    rows: u8,
+    frame_width: u32,
+    frame_height: u32,
+    empty_frame_count: usize,
+    edge_frame_count: usize,
+    frames: Vec<PetSpriteFrameInspection>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PetCreatorTemplateExportResult {
+    sprite_version_number: u8,
     destination_path: String,
     bytes: u64,
 }
@@ -636,6 +670,81 @@ fn validate_spritesheet(bytes: &[u8], version: u8) -> Result<&'static str, Strin
     Ok(extension)
 }
 
+fn inspect_spritesheet(bytes: &[u8], version: u8) -> Result<PetSpriteInspection, String> {
+    let extension = validate_spritesheet(bytes, version)?;
+    let image = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|error| {
+            format!("PET_SPRITE_INSPECTION::The spritesheet format could not be read ({error})")
+        })?
+        .decode()
+        .map_err(|error| {
+            format!("PET_SPRITE_INSPECTION::The spritesheet pixels could not be read ({error})")
+        })?
+        .to_rgba8();
+    let (width, height) = image.dimensions();
+    let rows = if version == 2 { 11 } else { 9 };
+    let columns = 8;
+    let frame_width = width / columns;
+    let frame_height = height / rows;
+    let frame_pixels = (frame_width * frame_height) as f32;
+    let mut frames = Vec::with_capacity((rows * columns) as usize);
+
+    for row in 0..rows {
+        for frame in 0..columns {
+            let start_x = frame * frame_width;
+            let start_y = row * frame_height;
+            let mut visible_pixels = 0u32;
+            let mut touches_edge = false;
+            for local_y in 0..frame_height {
+                for local_x in 0..frame_width {
+                    if image.get_pixel(start_x + local_x, start_y + local_y)[3] == 0 {
+                        continue;
+                    }
+                    visible_pixels += 1;
+                    if local_x == 0
+                        || local_y == 0
+                        || local_x + 1 == frame_width
+                        || local_y + 1 == frame_height
+                    {
+                        touches_edge = true;
+                    }
+                }
+            }
+            frames.push(PetSpriteFrameInspection {
+                row: row as u8,
+                frame: frame as u8,
+                visible_pixels,
+                coverage_percent: if frame_pixels > 0.0 {
+                    ((visible_pixels as f32 / frame_pixels) * 10_000.0).round() / 100.0
+                } else {
+                    0.0
+                },
+                touches_edge,
+            });
+        }
+    }
+
+    let empty_frame_count = frames
+        .iter()
+        .filter(|frame| frame.visible_pixels == 0)
+        .count();
+    let edge_frame_count = frames.iter().filter(|frame| frame.touches_edge).count();
+    Ok(PetSpriteInspection {
+        sprite_version_number: version,
+        format: extension.into(),
+        width,
+        height,
+        columns: columns as u8,
+        rows: rows as u8,
+        frame_width,
+        frame_height,
+        empty_frame_count,
+        edge_frame_count,
+        frames,
+    })
+}
+
 fn existing_package_is_compatible(directory: &Path, pet: &RemotePet) -> bool {
     let Ok(bytes) = fs::read(directory.join("pet.json")) else {
         return false;
@@ -687,6 +796,38 @@ fn replace_package_directory(staging: &Path, destination: &Path) -> Result<bool,
     }
     let _ = fs::remove_dir_all(backup);
     Ok(true)
+}
+
+fn replace_export_file(staging: &Path, destination: &Path) -> Result<(), String> {
+    if !destination.exists() {
+        return fs::rename(staging, destination)
+            .map_err(|error| format!("PET_EXPORT_WRITE::Could not finish the ZIP ({error})"));
+    }
+    let metadata = fs::symlink_metadata(destination).map_err(|error| {
+        format!("PET_EXPORT_DESTINATION::Could not inspect the existing destination ({error})")
+    })?;
+    if !metadata.file_type().is_file() || metadata.file_type().is_symlink() {
+        return Err("PET_EXPORT_DESTINATION::The destination must be a regular file".into());
+    }
+    let parent = destination
+        .parent()
+        .ok_or_else(|| "PET_EXPORT_DESTINATION::The destination has no parent".to_string())?;
+    let name = destination
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("pet-package.zip");
+    let backup = unique_work_directory(parent, "codex-usage-companion-export-backup", name);
+    fs::rename(destination, &backup).map_err(|error| {
+        format!("PET_EXPORT_WRITE::Could not prepare the existing ZIP for replacement ({error})")
+    })?;
+    if let Err(error) = fs::rename(staging, destination) {
+        let _ = fs::rename(&backup, destination);
+        return Err(format!(
+            "PET_EXPORT_WRITE::Could not finish replacing the ZIP ({error})"
+        ));
+    }
+    let _ = fs::remove_file(backup);
+    Ok(())
 }
 
 fn local_package_from_parts(
@@ -1097,6 +1238,12 @@ fn workshop_package_from_installed(
     }
     let pets_directory = codex_pets_directory()?;
     let source = pets_directory.join(slug);
+    let source_metadata = fs::symlink_metadata(&source).map_err(|error| {
+        format!("PET_IMPORT_SOURCE::Could not inspect the installed pet folder ({error})")
+    })?;
+    if !source_metadata.file_type().is_dir() || source_metadata.file_type().is_symlink() {
+        return Err("PET_IMPORT_SOURCE::The installed pet must be a regular directory".into());
+    }
     let manifest_bytes = read_bounded_file(
         &source.join("pet.json"),
         MAX_PET_JSON_BYTES,
@@ -1138,6 +1285,42 @@ fn workshop_package_from_installed(
             format!("PET_IMPORT_MANIFEST::Could not prepare metadata ({error})")
         })?)?;
     local_package_from_parts(definition, spritesheet)
+}
+
+fn inspect_installed_spritesheet(slug: &str) -> Result<PetSpriteInspection, String> {
+    if !valid_slug(slug) {
+        return Err("PETDEX_NOT_FOUND::The selected pet ID is invalid".into());
+    }
+    let source = codex_pets_directory()?.join(slug);
+    let source_metadata = fs::symlink_metadata(&source).map_err(|error| {
+        format!("PET_IMPORT_SOURCE::Could not inspect the installed pet folder ({error})")
+    })?;
+    if !source_metadata.file_type().is_dir() || source_metadata.file_type().is_symlink() {
+        return Err("PET_IMPORT_SOURCE::The installed pet must be a regular directory".into());
+    }
+    let manifest_bytes = read_bounded_file(
+        &source.join("pet.json"),
+        MAX_PET_JSON_BYTES,
+        "PET_IMPORT_MANIFEST",
+    )?;
+    let definition = parse_local_definition(&manifest_bytes)?;
+    let source_root = fs::canonicalize(&source).map_err(|error| {
+        format!("PET_IMPORT_SOURCE::Could not resolve the installed pet folder ({error})")
+    })?;
+    let spritesheet_path =
+        fs::canonicalize(source.join(&definition.spritesheet_path)).map_err(|error| {
+            format!("PET_IMPORT_SPRITESHEET::Could not resolve the installed spritesheet ({error})")
+        })?;
+    if !spritesheet_path.starts_with(&source_root) {
+        return Err("PET_IMPORT_PATH::The spritesheet must stay inside the pet folder".into());
+    }
+    let spritesheet = read_bounded_file(
+        &spritesheet_path,
+        MAX_SPRITESHEET_BYTES,
+        "PET_IMPORT_SPRITESHEET",
+    )?;
+    inspect_spritesheet(&spritesheet, definition.sprite_version_number)
+        .map_err(|error| error.replacen("PETDEX_", "PET_IMPORT_", 1))
 }
 
 fn write_workshop_package(
@@ -1213,33 +1396,167 @@ fn export_workshop_package(
     fs::create_dir_all(parent).map_err(|error| {
         format!("PET_EXPORT_DESTINATION::Could not prepare the destination ({error})")
     })?;
-    let file = File::create(&destination)
-        .map_err(|error| format!("PET_EXPORT_DESTINATION::Could not create the ZIP ({error})"))?;
-    let mut archive = ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     let spritesheet_name = format!("spritesheet.{}", package.spritesheet_extension);
     let manifest = serde_json::to_vec_pretty(&safe_local_manifest(package, &spritesheet_name))
         .map_err(|error| format!("PET_EXPORT_MANIFEST::Could not serialize pet.json ({error})"))?;
-    archive
-        .start_file("pet.json", options)
-        .map_err(|error| format!("PET_EXPORT_WRITE::Could not write the ZIP ({error})"))?;
-    archive
-        .write_all(&manifest)
-        .map_err(|error| format!("PET_EXPORT_WRITE::Could not write the ZIP ({error})"))?;
-    archive
-        .start_file(&spritesheet_name, options)
-        .map_err(|error| format!("PET_EXPORT_WRITE::Could not write the ZIP ({error})"))?;
-    archive
-        .write_all(&package.spritesheet)
-        .map_err(|error| format!("PET_EXPORT_WRITE::Could not write the ZIP ({error})"))?;
-    archive
-        .finish()
-        .map_err(|error| format!("PET_EXPORT_WRITE::Could not finish the ZIP ({error})"))?;
+    let staging = unique_work_directory(parent, "codex-usage-companion-export", &package.slug);
+    let write_result = (|| -> Result<(), String> {
+        let file = File::create(&staging).map_err(|error| {
+            format!("PET_EXPORT_DESTINATION::Could not create the ZIP ({error})")
+        })?;
+        let mut archive = ZipWriter::new(file);
+        archive
+            .start_file("pet.json", options)
+            .map_err(|error| format!("PET_EXPORT_WRITE::Could not start pet.json ({error})"))?;
+        archive
+            .write_all(&manifest)
+            .map_err(|error| format!("PET_EXPORT_WRITE::Could not write pet.json ({error})"))?;
+        archive
+            .start_file(&spritesheet_name, options)
+            .map_err(|error| {
+                format!("PET_EXPORT_WRITE::Could not start the spritesheet ({error})")
+            })?;
+        archive.write_all(&package.spritesheet).map_err(|error| {
+            format!("PET_EXPORT_WRITE::Could not write the spritesheet ({error})")
+        })?;
+        archive
+            .finish()
+            .map_err(|error| format!("PET_EXPORT_WRITE::Could not finish the ZIP ({error})"))?;
+        Ok(())
+    })();
+    if let Err(error) = write_result {
+        let _ = fs::remove_file(&staging);
+        return Err(error);
+    }
+    if let Err(error) = replace_export_file(&staging, &destination) {
+        let _ = fs::remove_file(&staging);
+        return Err(error);
+    }
     let bytes = fs::metadata(&destination)
         .map_err(|error| format!("PET_EXPORT_WRITE::Could not inspect the ZIP ({error})"))?
         .len();
     Ok(PetWorkshopExportResult {
         slug: package.slug.clone(),
+        destination_path: destination.to_string_lossy().into_owned(),
+        bytes,
+    })
+}
+
+fn export_creator_template(
+    version: u8,
+    destination: &Path,
+) -> Result<PetCreatorTemplateExportResult, String> {
+    let rows = match version {
+        1 => 9,
+        2 => 11,
+        _ => {
+            return Err(
+                "PET_TEMPLATE_VERSION::Only Codex pet template v1 or v2 is supported".into(),
+            )
+        }
+    };
+    let mut destination = destination.to_path_buf();
+    if destination
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_none()
+    {
+        destination.set_extension("zip");
+    }
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .ok_or_else(|| "PET_EXPORT_DESTINATION::The template destination is invalid".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| {
+        format!("PET_EXPORT_DESTINATION::Could not prepare the template destination ({error})")
+    })?;
+
+    let width = 8 * 192;
+    let height = rows * 208;
+    let image = DynamicImage::ImageRgba8(RgbaImage::new(width, height));
+    let mut spritesheet = Cursor::new(Vec::new());
+    image
+        .write_to(&mut spritesheet, ImageFormat::Png)
+        .map_err(|error| {
+            format!("PET_TEMPLATE_IMAGE::Could not create the template spritesheet ({error})")
+        })?;
+    let manifest = serde_json::to_vec_pretty(&json!({
+        "id": "my-codex-pet",
+        "displayName": "My Codex Pet",
+        "description": "",
+        "spriteVersionNumber": version,
+        "spritesheetPath": "spritesheet.png",
+        "author": "",
+        "license": "",
+        "sourceUrl": "",
+        "packageVersion": "0.1.0",
+        "kind": "character",
+        "tags": []
+    }))
+    .map_err(|error| format!("PET_TEMPLATE_MANIFEST::Could not create pet.json ({error})"))?;
+    let guide = format!(
+        "# Codex pet creator template v{version}\n\n\
+         - Canvas: {width} x {height} pixels\n\
+         - Grid: 8 columns x {rows} rows\n\
+         - Frame: 192 x 208 pixels\n\
+         - Keep each animation inside its frame to avoid clipping.\n\
+         - Replace the transparent spritesheet.png with your art.\n\
+         - Update every placeholder in pet.json, especially id, displayName, author, license, and sourceUrl.\n\
+         - Use a unique id containing only letters, numbers, hyphens, or underscores.\n\
+         - Validate and preview every animation row in Codex Pet & Usage Companion before sharing.\n\n\
+         This template contains no account data and is not installed automatically.\n"
+    );
+
+    let staging = unique_work_directory(
+        parent,
+        "codex-usage-companion-template",
+        &version.to_string(),
+    );
+    let write_result = (|| -> Result<(), String> {
+        let file = File::create(&staging).map_err(|error| {
+            format!("PET_EXPORT_DESTINATION::Could not create the template ZIP ({error})")
+        })?;
+        let mut archive = ZipWriter::new(file);
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        archive
+            .start_file("pet.json", options)
+            .map_err(|error| format!("PET_TEMPLATE_WRITE::Could not start pet.json ({error})"))?;
+        archive
+            .write_all(&manifest)
+            .map_err(|error| format!("PET_TEMPLATE_WRITE::Could not write pet.json ({error})"))?;
+        archive
+            .start_file("spritesheet.png", options)
+            .map_err(|error| {
+                format!("PET_TEMPLATE_WRITE::Could not start spritesheet.png ({error})")
+            })?;
+        archive.write_all(spritesheet.get_ref()).map_err(|error| {
+            format!("PET_TEMPLATE_WRITE::Could not write spritesheet.png ({error})")
+        })?;
+        archive
+            .start_file("CREATOR-GUIDE.md", options)
+            .map_err(|error| {
+                format!("PET_TEMPLATE_WRITE::Could not start the creator guide ({error})")
+            })?;
+        archive.write_all(guide.as_bytes()).map_err(|error| {
+            format!("PET_TEMPLATE_WRITE::Could not write the creator guide ({error})")
+        })?;
+        archive.finish().map_err(|error| {
+            format!("PET_TEMPLATE_WRITE::Could not finish the template ZIP ({error})")
+        })?;
+        replace_export_file(&staging, &destination)
+    })();
+    if let Err(error) = write_result {
+        let _ = fs::remove_file(&staging);
+        return Err(error);
+    }
+    let bytes = fs::metadata(&destination)
+        .map_err(|error| {
+            format!("PET_TEMPLATE_WRITE::Could not inspect the template ZIP ({error})")
+        })?
+        .len();
+    Ok(PetCreatorTemplateExportResult {
+        sprite_version_number: version,
         destination_path: destination.to_string_lossy().into_owned(),
         bytes,
     })
@@ -1429,6 +1746,28 @@ pub(crate) async fn export_pet_package(
 }
 
 #[tauri::command]
+pub(crate) async fn inspect_pet_spritesheet(slug: String) -> Result<PetSpriteInspection, String> {
+    tauri::async_runtime::spawn_blocking(move || inspect_installed_spritesheet(&slug))
+        .await
+        .map_err(|error| format!("PETDEX_TASK::{error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn export_pet_creator_template(
+    sprite_version_number: u8,
+    destination_path: String,
+) -> Result<PetCreatorTemplateExportResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if destination_path.trim().is_empty() || destination_path.len() > 32_768 {
+            return Err("PET_EXPORT_DESTINATION::The template destination is invalid".to_string());
+        }
+        export_creator_template(sprite_version_number, Path::new(&destination_path))
+    })
+    .await
+    .map_err(|error| format!("PETDEX_TASK::{error}"))?
+}
+
+#[tauri::command]
 pub(crate) async fn list_installed_pets() -> Result<Vec<InstalledPet>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pets_directory = codex_pets_directory()?;
@@ -1533,10 +1872,11 @@ pub(crate) async fn uninstall_petdex_pet(slug: String) -> Result<PetdexUninstall
 #[cfg(test)]
 mod tests {
     use super::{
-        download_limited, export_workshop_package, fetch_remote_manifest, http_client,
-        invalid_managed_pet, local_package_from_zip, parse_local_definition,
-        relative_spritesheet_path, valid_slug, validate_asset_url, validate_spritesheet,
-        CompanionPackageMetadata, LocalPackage, COMPANION_METADATA_FILE, MAX_SPRITESHEET_BYTES,
+        download_limited, export_creator_template, export_workshop_package, fetch_remote_manifest,
+        http_client, inspect_spritesheet, invalid_managed_pet, local_package_from_zip,
+        parse_local_definition, relative_spritesheet_path, valid_slug, validate_asset_url,
+        validate_spritesheet, CompanionPackageMetadata, LocalPackage, COMPANION_METADATA_FILE,
+        MAX_SPRITESHEET_BYTES,
     };
     use image::{DynamicImage, ImageFormat, RgbaImage};
     use std::{
@@ -1560,6 +1900,47 @@ mod tests {
         assert!(valid_slug("boba-cat_2"));
         assert!(!valid_slug("../boba"));
         assert!(!valid_slug("boba/cat"));
+    }
+
+    #[test]
+    fn reports_empty_and_edge_touching_animation_frames() {
+        let empty_report =
+            inspect_spritesheet(&valid_v2_png(), 2).expect("valid sprite grid should inspect");
+        assert_eq!(empty_report.rows, 11);
+        assert_eq!(empty_report.frames.len(), 88);
+        assert_eq!(empty_report.empty_frame_count, 88);
+
+        let mut image = RgbaImage::new(96, 143);
+        image.put_pixel(0, 0, image::Rgba([255, 128, 0, 255]));
+        let mut bytes = Cursor::new(Vec::new());
+        DynamicImage::ImageRgba8(image)
+            .write_to(&mut bytes, ImageFormat::Png)
+            .expect("test image should encode");
+        let report =
+            inspect_spritesheet(bytes.get_ref(), 2).expect("visible sprite should inspect");
+        assert_eq!(report.empty_frame_count, 87);
+        assert_eq!(report.edge_frame_count, 1);
+        assert!(report.frames[0].touches_edge);
+        assert_eq!(report.frames[0].visible_pixels, 1);
+    }
+
+    #[test]
+    fn exports_a_safe_v2_creator_template() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock should be valid")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("codex-pet-template-{stamp}.zip"));
+        let result = export_creator_template(2, &path).expect("template ZIP should export");
+        assert_eq!(result.sprite_version_number, 2);
+        assert!(result.bytes > 0);
+
+        let file = File::open(&path).expect("template ZIP should open");
+        let mut archive = zip::ZipArchive::new(file).expect("template ZIP should parse");
+        assert!(archive.by_name("pet.json").is_ok());
+        assert!(archive.by_name("spritesheet.png").is_ok());
+        assert!(archive.by_name("CREATOR-GUIDE.md").is_ok());
+        fs::remove_file(path).expect("template ZIP should be removed");
     }
 
     #[test]

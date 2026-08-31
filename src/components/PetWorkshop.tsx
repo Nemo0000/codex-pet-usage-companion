@@ -1,26 +1,40 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   FileArchive,
   FolderOpen,
   Hammer,
   LoaderCircle,
+  PackagePlus,
+  Pause,
+  Play,
+  RefreshCw,
   Save,
+  ScanSearch,
   ShieldCheck,
   TriangleAlert,
 } from "lucide-react";
 import { translate } from "../i18n";
 import {
   chooseAndImportLocalPet,
+  exportPetCreatorTemplate,
   exportPetPackage,
+  inspectPetSpritesheet,
   installedPetPreviewUrl,
   parseBackendError,
   updateInstalledPetMetadata,
 } from "../lib/platform";
-import { validatePetWorkshopDraft } from "../lib/pet-workshop";
-import type { InstalledPet, Language, PetWorkshopMetadata } from "../types";
+import {
+  nextPetSpriteFrame,
+  petSpriteRows,
+  petWorkshopMetadataEqual,
+  validatePetWorkshopDraft,
+} from "../lib/pet-workshop";
+import type { InstalledPet, Language, PetSpriteInspection, PetWorkshopMetadata } from "../types";
 
 interface PetWorkshopProps {
   language: Language;
@@ -28,9 +42,10 @@ interface PetWorkshopProps {
   onBack: () => void;
   onPetImported: (pet: InstalledPet) => void;
   onPetUpdated: (pet: InstalledPet) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-type BusyAction = "import" | "save" | "export" | null;
+type BusyAction = "import" | "save" | "export" | "template" | null;
 
 function draftFromPet(pet: InstalledPet): PetWorkshopMetadata {
   return {
@@ -49,24 +64,219 @@ function parseTags(raw: string): string[] {
   return [...new Set(raw.split(",").map((tag) => tag.trim()).filter(Boolean))].slice(0, 64);
 }
 
-function WorkshopPreview({ language, pet }: { language: Language; pet: InstalledPet }) {
-  const rows = pet.spriteVersionNumber === 2 ? 11 : 9;
+function WorkshopPreview({
+  language,
+  pet,
+  inspection,
+  inspectionLoading,
+  inspectionError,
+  onRetry,
+}: {
+  language: Language;
+  pet: InstalledPet;
+  inspection: PetSpriteInspection | null;
+  inspectionLoading: boolean;
+  inspectionError: boolean;
+  onRetry: () => void;
+}) {
+  const rows = inspection?.rows ?? petSpriteRows(pet.spriteVersionNumber);
   const source = pet.spritesheetPath ? installedPetPreviewUrl({ spritesheetPath: pet.spritesheetPath }) : "";
+  const [row, setRow] = useState(0);
+  const [frame, setFrame] = useState(0);
+  const [speed, setSpeed] = useState(240);
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true,
+  );
+  const [playing, setPlaying] = useState(() => !reducedMotion);
+
+  useEffect(() => {
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!media) return;
+    const handleChange = () => {
+      setReducedMotion(media.matches);
+      if (media.matches) setPlaying(false);
+    };
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
+
+  useEffect(() => {
+    setRow(0);
+    setFrame(0);
+    setPlaying(!reducedMotion);
+  }, [pet.slug, reducedMotion]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => setFrame((current) => nextPetSpriteFrame(current)), speed);
+    return () => window.clearInterval(timer);
+  }, [playing, speed]);
+
+  const selectedFrame = inspection?.frames.find((candidate) => candidate.row === row && candidate.frame === frame) ?? null;
+  const rowFrames = inspection?.frames.filter((candidate) => candidate.row === row) ?? [];
+  const frameTone = !selectedFrame
+    ? "unknown"
+    : selectedFrame.visiblePixels === 0
+      ? "empty"
+      : selectedFrame.touchesEdge
+        ? "warning"
+        : "ready";
+  const previewStyle = {
+    "--petdex-rows": String(rows),
+    "--petdex-frame-offset": `${frame * -12.5}%`,
+    "--petdex-row-offset": `${row * (-100 / rows)}%`,
+  } as CSSProperties;
+
   return (
     <div className="pet-workshop__preview-card">
       <div className="pet-workshop__preview-heading">
-        <span>{translate(language, "petWorkshopPreview")}</span>
-        <ShieldCheck size={14} aria-hidden="true" />
+        <span><ScanSearch size={13} aria-hidden="true" />{translate(language, "petWorkshopPreview")}</span>
+        <em>v{pet.spriteVersionNumber}</em>
       </div>
-      <div className="pet-workshop__preview-stage" style={{ "--petdex-rows": String(rows) } as CSSProperties}>
-        {source ? <img src={source} alt={pet.displayName} draggable="false" /> : <span aria-hidden="true">{pet.displayName.slice(0, 1).toUpperCase()}</span>}
+      <div className="pet-workshop__preview-stage" style={previewStyle}>
+        {source
+          ? <img src={source} alt={translate(language, "petWorkshopPreviewAlt", { name: pet.displayName, row: row + 1, frame: frame + 1 })} draggable="false" />
+          : <span aria-hidden="true">{pet.displayName.slice(0, 1).toUpperCase()}</span>}
       </div>
+
+      <div className="pet-workshop__animation-controls">
+        <label>
+          <span>{translate(language, "petWorkshopAnimationRow")}</span>
+          <select value={row} onChange={(event) => { setRow(Number(event.target.value)); setFrame(0); }}>
+            {Array.from({ length: rows }, (_, index) => (
+              <option value={index} key={index}>{translate(language, "petWorkshopAnimationRowOption", { row: index + 1, rows })}</option>
+            ))}
+          </select>
+        </label>
+        <div className="pet-workshop__playback">
+          <button type="button" onClick={() => setFrame((current) => current === 0 ? 7 : current - 1)} aria-label={translate(language, "petWorkshopPreviousFrame")}>
+            <ChevronLeft size={14} aria-hidden="true" />
+          </button>
+          <button className="pet-workshop__play-toggle" type="button" onClick={() => setPlaying((current) => !current)} aria-pressed={playing} aria-label={translate(language, playing ? "petWorkshopPause" : "petWorkshopPlay")}>
+            {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+          </button>
+          <button type="button" onClick={() => setFrame((current) => nextPetSpriteFrame(current))} aria-label={translate(language, "petWorkshopNextFrame")}>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+          <label className="pet-workshop__speed">
+            <span className="sr-only">{translate(language, "petWorkshopPlaybackSpeed")}</span>
+            <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
+              <option value="420">0.5×</option>
+              <option value="240">1×</option>
+              <option value="130">2×</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div className="pet-workshop__frame-strip" role="group" aria-label={translate(language, "petWorkshopFramePicker")}>
+        {Array.from({ length: 8 }, (_, index) => {
+          const result = rowFrames.find((candidate) => candidate.frame === index);
+          const tone = !result ? "unknown" : result.visiblePixels === 0 ? "empty" : result.touchesEdge ? "warning" : "ready";
+          return (
+            <button
+              className={`pet-workshop__frame-dot pet-workshop__frame-dot--${tone}${frame === index ? " pet-workshop__frame-dot--active" : ""}`}
+              type="button"
+              onClick={() => { setFrame(index); setPlaying(false); }}
+              aria-pressed={frame === index}
+              aria-label={translate(language, "petWorkshopFrameOption", { frame: index + 1 })}
+              key={index}
+            >{index + 1}</button>
+          );
+        })}
+      </div>
+
+      <div className={`pet-workshop__frame-status pet-workshop__frame-status--${frameTone}`} aria-live="polite">
+        <span>{translate(language, "petWorkshopFramePosition", { row: row + 1, frame: frame + 1 })}</span>
+        {selectedFrame && (
+          <strong>{translate(language, selectedFrame.visiblePixels === 0
+            ? "petWorkshopFrameEmpty"
+            : selectedFrame.touchesEdge
+              ? "petWorkshopFrameEdge"
+              : "petWorkshopFrameReady", { percent: selectedFrame.coveragePercent })}</strong>
+        )}
+      </div>
+
+      <section className="pet-workshop__qa" aria-labelledby="pet-workshop-qa-title">
+        <div className="pet-workshop__qa-heading">
+          <span id="pet-workshop-qa-title">{translate(language, "petWorkshopQaTitle")}</span>
+          {inspection && !inspectionLoading && <CheckCircle2 size={13} aria-hidden="true" />}
+        </div>
+        {inspectionLoading ? (
+          <p aria-live="polite"><LoaderCircle className="spin" size={13} aria-hidden="true" />{translate(language, "petWorkshopQaLoading")}</p>
+        ) : inspectionError ? (
+          <div className="pet-workshop__qa-error" role="alert">
+            <span>{translate(language, "petWorkshopQaError")}</span>
+            <button type="button" onClick={onRetry}><RefreshCw size={12} aria-hidden="true" />{translate(language, "petWorkshopQaRetry")}</button>
+          </div>
+        ) : inspection ? (
+          <div className="pet-workshop__qa-results">
+            <strong>{translate(language, "petWorkshopQaPassed")}</strong>
+            <small>{translate(language, "petWorkshopQaSummary", {
+              format: inspection.format.toUpperCase(),
+              width: inspection.width,
+              height: inspection.height,
+              columns: inspection.columns,
+              rows: inspection.rows,
+            })}</small>
+            {inspection.emptyFrameCount === 0 && inspection.edgeFrameCount === 0 ? (
+              <span className="pet-workshop__qa-clean"><ShieldCheck size={12} aria-hidden="true" />{translate(language, "petWorkshopQaClean")}</span>
+            ) : (
+              <ul>
+                {inspection.emptyFrameCount > 0 && <li>{translate(language, "petWorkshopQaEmptyWarning", { count: inspection.emptyFrameCount })}</li>}
+                {inspection.edgeFrameCount > 0 && <li>{translate(language, "petWorkshopQaEdgeWarning", { count: inspection.edgeFrameCount })}</li>}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </section>
       <small>{translate(language, "petWorkshopSpriteGrid", { version: pet.spriteVersionNumber, rows })}</small>
     </div>
   );
 }
 
-export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdated }: PetWorkshopProps) {
+function CreatorTemplateCard({
+  language,
+  version,
+  busy,
+  onVersionChange,
+  onExport,
+}: {
+  language: Language;
+  version: 1 | 2;
+  busy: boolean;
+  onVersionChange: (version: 1 | 2) => void;
+  onExport: () => void;
+}) {
+  const rows = petSpriteRows(version);
+  return (
+    <section className="pet-workshop__template-card" aria-labelledby="pet-workshop-template-title">
+      <div className="pet-workshop__template-heading">
+        <PackagePlus size={15} aria-hidden="true" />
+        <div>
+          <strong id="pet-workshop-template-title">{translate(language, "petWorkshopTemplateTitle")}</strong>
+          <small>{translate(language, "petWorkshopTemplateBody")}</small>
+        </div>
+      </div>
+      <div className="pet-workshop__template-controls">
+        <label>
+          <span>{translate(language, "petWorkshopTemplateVersion")}</span>
+          <select value={version} onChange={(event) => onVersionChange(Number(event.target.value) as 1 | 2)} disabled={busy}>
+            <option value="1">v1 · 8×9</option>
+            <option value="2">v2 · 8×11</option>
+          </select>
+        </label>
+        <button className="secondary-button" type="button" onClick={onExport} disabled={busy}>
+          {busy ? <LoaderCircle className="spin" size={13} aria-hidden="true" /> : <Download size={13} aria-hidden="true" />}
+          {translate(language, busy ? "petWorkshopTemplateExporting" : "petWorkshopTemplateExport")}
+        </button>
+      </div>
+      <small className="pet-workshop__template-spec">1536×{rows * 208} · 192×208 / {translate(language, "petWorkshopFrame")}</small>
+    </section>
+  );
+}
+
+export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdated, onDirtyChange }: PetWorkshopProps) {
   const healthyPets = useMemo(() => pets.filter((pet) => pet.healthy), [pets]);
   const [selectedSlug, setSelectedSlug] = useState<string>(healthyPets[0]?.slug ?? "");
   const selectedPet = pets.find((pet) => pet.slug === selectedSlug) ?? null;
@@ -83,6 +293,12 @@ export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdate
   const [busy, setBusy] = useState<BusyAction>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "error" | "warning"; text: string } | null>(null);
   const [validated, setValidated] = useState(false);
+  const [templateVersion, setTemplateVersion] = useState<1 | 2>(2);
+  const [inspection, setInspection] = useState<PetSpriteInspection | null>(null);
+  const [inspectionLoading, setInspectionLoading] = useState(false);
+  const [inspectionError, setInspectionError] = useState(false);
+  const inspectionRequestRef = useRef(0);
+  const isDirty = Boolean(selectedPet && !petWorkshopMetadataEqual(draft, draftFromPet(selectedPet)));
 
   useEffect(() => {
     if (!selectedPet) {
@@ -99,6 +315,39 @@ export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdate
     if (healthyPets[0]) setSelectedSlug(healthyPets[0].slug);
     else setSelectedSlug("");
   }, [healthyPets, pets, selectedSlug]);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  useEffect(() => () => { inspectionRequestRef.current += 1; }, []);
+
+  const loadInspection = useCallback(async () => {
+    const requestId = ++inspectionRequestRef.current;
+    if (!selectedPet) {
+      setInspection(null);
+      setInspectionError(false);
+      return;
+    }
+    setInspectionLoading(true);
+    setInspectionError(false);
+    try {
+      const result = await inspectPetSpritesheet(selectedPet.slug);
+      if (inspectionRequestRef.current === requestId) setInspection(result);
+    } catch {
+      if (inspectionRequestRef.current === requestId) {
+        setInspection(null);
+        setInspectionError(true);
+      }
+    } finally {
+      if (inspectionRequestRef.current === requestId) setInspectionLoading(false);
+    }
+  }, [selectedPet?.slug]);
+
+  useEffect(() => {
+    void loadInspection();
+  }, [loadInspection]);
 
   const validation = useMemo(() => {
     const result = validatePetWorkshopDraft(draft);
@@ -119,7 +368,19 @@ export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdate
     setNotice(null);
   };
 
+  const confirmDiscard = () => !isDirty || window.confirm(translate(language, "petWorkshopDiscardConfirm"));
+
+  const handleSelectedPetChange = (nextSlug: string) => {
+    if (nextSlug === selectedSlug || !confirmDiscard()) return;
+    setSelectedSlug(nextSlug);
+  };
+
+  const handleBack = () => {
+    if (confirmDiscard()) onBack();
+  };
+
   const handleImport = async (kind: "zip" | "folder") => {
+    if (!confirmDiscard()) return;
     setBusy("import");
     setNotice(null);
     try {
@@ -127,10 +388,27 @@ export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdate
       if (!result) return;
       onPetImported(result.pet);
       setSelectedSlug(result.pet.slug);
+      setDraft(draftFromPet(result.pet));
+      setValidated(false);
       setNotice({ tone: "success", text: translate(language, result.replaced ? "petImportReplaced" : "petImportSuccess", { name: result.pet.displayName }) });
     } catch (caught) {
       const { code } = parseBackendError(caught);
       setNotice({ tone: "error", text: code.startsWith("PET_IMPORT_") ? translate(language, "petImportError") : translate(language, "petdexInstallError") });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleTemplateExport = async () => {
+    setBusy("template");
+    setNotice(null);
+    try {
+      const result = await exportPetCreatorTemplate(templateVersion, translate(language, "petWorkshopTemplateExport"));
+      if (result) {
+        setNotice({ tone: "success", text: translate(language, "petWorkshopTemplateExported", { version: result.spriteVersionNumber }) });
+      }
+    } catch {
+      setNotice({ tone: "error", text: translate(language, "petWorkshopTemplateError") });
     } finally {
       setBusy(null);
     }
@@ -183,7 +461,7 @@ export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdate
           <h3>{translate(language, "petWorkshopTitle")}</h3>
           <p>{translate(language, "petWorkshopIntro")}</p>
         </div>
-        <button className="icon-button" type="button" onClick={onBack} aria-label={translate(language, "petWorkshopBack")}>
+        <button className="icon-button" type="button" onClick={handleBack} aria-label={translate(language, "petWorkshopBack")}>
           <ArrowLeft size={16} aria-hidden="true" />
         </button>
       </header>
@@ -203,6 +481,13 @@ export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdate
               {translate(language, "petImportFolder")}
             </button>
           </div>
+          <CreatorTemplateCard
+            language={language}
+            version={templateVersion}
+            busy={busy === "template"}
+            onVersionChange={setTemplateVersion}
+            onExport={() => void handleTemplateExport()}
+          />
           {notice && <div className={`petdex-inline-message petdex-inline-message--${notice.tone}`} role={notice.tone === "error" ? "alert" : "status"}><TriangleAlert size={14} aria-hidden="true" /><span>{notice.text}</span></div>}
         </div>
       ) : selectedPet ? (
@@ -210,28 +495,44 @@ export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdate
           <aside className="pet-workshop__aside">
             <label className="pet-workshop__select">
               <span>{translate(language, "petWorkshopSelect")}</span>
-              <select value={selectedSlug} onChange={(event) => setSelectedSlug(event.target.value)} disabled={busy !== null}>
+              <select value={selectedSlug} onChange={(event) => handleSelectedPetChange(event.target.value)} disabled={busy !== null}>
                 {healthyPets.map((pet) => <option value={pet.slug} key={pet.slug}>{pet.displayName}</option>)}
               </select>
             </label>
-            <WorkshopPreview language={language} pet={selectedPet} />
+            <WorkshopPreview
+              language={language}
+              pet={selectedPet}
+              inspection={inspection}
+              inspectionLoading={inspectionLoading}
+              inspectionError={inspectionError}
+              onRetry={() => void loadInspection()}
+            />
+            <CreatorTemplateCard
+              language={language}
+              version={templateVersion}
+              busy={busy === "template"}
+              onVersionChange={setTemplateVersion}
+              onExport={() => void handleTemplateExport()}
+            />
             <p className="pet-workshop__privacy"><ShieldCheck size={13} aria-hidden="true" /> {translate(language, "petWorkshopPrivacy")}</p>
           </aside>
-          <form className="pet-workshop__form" onSubmit={(event) => { event.preventDefault(); void handleSave(); }}>
+          <form className="pet-workshop__form" aria-busy={busy === "save" || busy === "export"} onSubmit={(event) => { event.preventDefault(); void handleSave(); }}>
             <div className="pet-workshop__section-heading">
               <div>
                 <span>{translate(language, "petWorkshopMetadata")}</span>
                 <small>{selectedPet.slug}</small>
               </div>
-              {validated && validation.errors.length === 0 && <span className="pet-workshop__valid"><CheckCircle2 size={13} aria-hidden="true" /> {translate(language, "petWorkshopValidated")}</span>}
+              {isDirty
+                ? <span className="pet-workshop__unsaved"><TriangleAlert size={13} aria-hidden="true" /> {translate(language, "petWorkshopUnsaved")}</span>
+                : validated && validation.errors.length === 0 && <span className="pet-workshop__valid"><CheckCircle2 size={13} aria-hidden="true" /> {translate(language, "petWorkshopValidated")}</span>}
             </div>
             <label className="pet-workshop__field">
               <span>{translate(language, "petWorkshopName")}</span>
-              <input value={draft.displayName} maxLength={80} onChange={(event) => setField("displayName", event.target.value)} />
+              <input value={draft.displayName} maxLength={80} aria-invalid={validation.errors.includes("required")} onChange={(event) => setField("displayName", event.target.value)} />
             </label>
             <label className="pet-workshop__field">
               <span>{translate(language, "petWorkshopDescription")}</span>
-              <textarea value={draft.description} maxLength={500} rows={3} onChange={(event) => setField("description", event.target.value)} />
+              <textarea value={draft.description} maxLength={500} rows={3} aria-invalid={validation.errors.includes("description-too-long")} onChange={(event) => setField("description", event.target.value)} />
             </label>
             <div className="pet-workshop__field-grid">
               <label className="pet-workshop__field"><span>{translate(language, "petWorkshopCategory")}</span><input value={draft.kind} maxLength={48} onChange={(event) => setField("kind", event.target.value)} /></label>
@@ -239,10 +540,10 @@ export function PetWorkshop({ language, pets, onBack, onPetImported, onPetUpdate
               <label className="pet-workshop__field"><span>{translate(language, "petWorkshopLicense")}</span><input value={draft.license} maxLength={160} onChange={(event) => setField("license", event.target.value)} /></label>
               <label className="pet-workshop__field"><span>{translate(language, "petWorkshopVersion")}</span><input value={draft.packageVersion} maxLength={32} onChange={(event) => setField("packageVersion", event.target.value)} /></label>
             </div>
-            <label className="pet-workshop__field"><span>{translate(language, "petWorkshopSource")}</span><input value={draft.sourceUrl} inputMode="url" placeholder="https://" onChange={(event) => setField("sourceUrl", event.target.value)} /></label>
+            <label className="pet-workshop__field"><span>{translate(language, "petWorkshopSource")}</span><input value={draft.sourceUrl} inputMode="url" placeholder="https://" aria-invalid={validation.errors.includes("invalid-source")} onChange={(event) => setField("sourceUrl", event.target.value)} /></label>
             <label className="pet-workshop__field">
               <span>{translate(language, "petWorkshopTags")}</span>
-              <input value={draft.tags.join(", ")} onChange={(event) => setField("tags", parseTags(event.target.value))} />
+              <input value={draft.tags.join(", ")} aria-invalid={validation.errors.includes("too-many-tags") || validation.errors.includes("tag-too-long")} onChange={(event) => setField("tags", parseTags(event.target.value))} />
               <small>{translate(language, "petWorkshopTagsHint")}</small>
             </label>
 

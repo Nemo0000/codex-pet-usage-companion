@@ -3,8 +3,9 @@ mod petdex;
 
 use app_server::{AppServerClient, AppServerError};
 use petdex::{
-    export_pet_package, fetch_petdex_manifest, import_local_pet_package, install_petdex_pet,
-    list_installed_pets, repair_installed_pet, uninstall_petdex_pet, update_installed_pet_metadata,
+    export_pet_creator_template, export_pet_package, fetch_petdex_manifest,
+    import_local_pet_package, inspect_pet_spritesheet, install_petdex_pet, list_installed_pets,
+    repair_installed_pet, uninstall_petdex_pet, update_installed_pet_metadata,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -853,6 +854,8 @@ pub fn run() {
             import_local_pet_package,
             update_installed_pet_metadata,
             export_pet_package,
+            inspect_pet_spritesheet,
+            export_pet_creator_template,
             install_petdex_pet,
             list_installed_pets,
             repair_installed_pet,

@@ -4,6 +4,16 @@ All notable changes to Codex Usage Companion are documented here.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-08-31
+
+- Added a row-by-row, frame-by-frame Pet Workshop inspector with playback, stepping, speed controls, and reduced-motion support.
+- Added native spritesheet QA that reports structural validity, transparent frames, per-frame coverage, and edge-clipping risks.
+- Added safe v1/v2 creator template ZIPs containing a transparent standard grid, starter pet.json, and an offline creator guide.
+- Added unsaved-draft protection when switching pets, leaving the workshop, or closing the panel.
+- Made pet browsing and Pet Workshop available even when the usage account is not connected.
+- Made ZIP replacement recoverable so a failed export does not destroy an existing package.
+- Added bilingual loading, warning, error, retry, keyboard, focus, disabled, and narrow-window states for the creator workflow.
+
 ## [0.8.1] - 2026-08-28
 
 - Added automatic signed update checks shortly after launch and every six hours, with an opt-out setting and no telemetry.

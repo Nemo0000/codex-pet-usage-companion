@@ -7,9 +7,11 @@ import type {
   LoginStartResult,
   LocalPetImportResult,
   OfficialPetSyncResult,
+  PetCreatorTemplateExportResult,
   PetdexInstallResult,
   PetdexManifestResult,
   PetdexUninstallResult,
+  PetSpriteInspection,
   PetWorkshopExportResult,
   PetWorkshopMetadata,
 } from "../types";
@@ -216,6 +218,38 @@ export async function exportPetPackage(
   return invoke<PetWorkshopExportResult>("export_pet_package", {
     slug,
     metadata,
+    destinationPath,
+  });
+}
+
+export async function inspectPetSpritesheet(slug: string): Promise<PetSpriteInspection> {
+  if (!/^[A-Za-z0-9_-]{1,96}$/.test(slug)) {
+    throw new Error("PETDEX_NOT_FOUND::The selected pet ID is invalid");
+  }
+  if (!isTauriRuntime()) {
+    throw new Error("RUNTIME_UNAVAILABLE::Sprite inspection requires the desktop app");
+  }
+  return invoke<PetSpriteInspection>("inspect_pet_spritesheet", { slug });
+}
+
+export async function exportPetCreatorTemplate(
+  spriteVersionNumber: 1 | 2,
+  title: string,
+): Promise<PetCreatorTemplateExportResult | null> {
+  if (spriteVersionNumber !== 1 && spriteVersionNumber !== 2) {
+    throw new Error("PET_TEMPLATE_VERSION::Only Codex pet template v1 or v2 is supported");
+  }
+  if (!isTauriRuntime()) {
+    throw new Error("RUNTIME_UNAVAILABLE::Template export requires the desktop app");
+  }
+  const destinationPath = await save({
+    title,
+    defaultPath: `codex-pet-v${spriteVersionNumber}-template.zip`,
+    filters: [{ name: "Codex pet creator template", extensions: ["zip"] }],
+  });
+  if (!destinationPath) return null;
+  return invoke<PetCreatorTemplateExportResult>("export_pet_creator_template", {
+    spriteVersionNumber,
     destinationPath,
   });
 }

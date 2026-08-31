@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Download, LoaderCircle, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { translate } from "../i18n";
 import { CommunityPetsPanel } from "./CommunityPetsPanel";
@@ -69,17 +69,22 @@ export function SettingsPanel({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [activeView, setActiveView] = useState<"settings" | "community">(initialView);
   const [historyCleared, setHistoryCleared] = useState(false);
+  const [workshopDirty, setWorkshopDirty] = useState(false);
   const updateBusy = updateState.status === "checking" || updateState.status === "downloading" || updateState.status === "installing";
   const lastCheckedLabel = updateState.lastCheckedAt
     ? translate(language, "updateLastChecked", {
         time: new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(updateState.lastCheckedAt),
       })
     : translate(language, "updateNeverChecked");
+  const requestClose = useCallback(() => {
+    if (workshopDirty && !window.confirm(translate(language, "petWorkshopCloseDiscardConfirm"))) return;
+    onClose();
+  }, [language, onClose, workshopDirty]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onClose();
+        requestClose();
         return;
       }
       if (event.key !== "Tab") return;
@@ -100,7 +105,7 @@ export function SettingsPanel({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [requestClose]);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -129,14 +134,18 @@ export function SettingsPanel({
               {translate(language, activeView === "community" ? "communityPetsTitle" : "settings")}
             </h2>
           </div>
-          <button ref={closeButtonRef} className="icon-button" type="button" onClick={onClose} aria-label={translate(language, "closeSettings")}>
+          <button ref={closeButtonRef} className="icon-button" type="button" onClick={requestClose} aria-label={translate(language, "closeSettings")}>
             <X size={18} aria-hidden="true" />
           </button>
         </header>
 
         <div ref={bodyRef} className={`settings-panel__body${activeView === "community" ? " settings-panel__body--community" : ""}`}>
           {activeView === "community" ? (
-            <CommunityPetsPanel language={language} officialDesktopPath={settings.officialDesktopPath} />
+            <CommunityPetsPanel
+              language={language}
+              officialDesktopPath={settings.officialDesktopPath}
+              onWorkshopDirtyChange={setWorkshopDirty}
+            />
           ) : (
             <>
               <fieldset>

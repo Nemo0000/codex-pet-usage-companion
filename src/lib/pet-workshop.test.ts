@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { validatePetWorkshopDraft } from "./pet-workshop";
+import {
+  clampPetSpriteFrame,
+  clampPetSpriteRow,
+  nextPetSpriteFrame,
+  petSpriteRows,
+  petWorkshopMetadataEqual,
+  validatePetWorkshopDraft,
+} from "./pet-workshop";
 
 const base = {
   displayName: "Paper Fox",
@@ -30,5 +37,24 @@ describe("validatePetWorkshopDraft", () => {
 
   it("warns when redistribution license is missing", () => {
     expect(validatePetWorkshopDraft({ ...base, license: "" }).warnings).toEqual(["license-missing"]);
+  });
+});
+
+describe("pet workshop animation helpers", () => {
+  it("uses the Codex v1 and v2 row counts", () => {
+    expect(petSpriteRows(1)).toBe(9);
+    expect(petSpriteRows(2)).toBe(11);
+  });
+
+  it("clamps row and frame selection and loops playback", () => {
+    expect(clampPetSpriteRow(12, 2)).toBe(10);
+    expect(clampPetSpriteRow(-2, 1)).toBe(0);
+    expect(clampPetSpriteFrame(99)).toBe(7);
+    expect(nextPetSpriteFrame(7)).toBe(0);
+  });
+
+  it("detects metadata changes without depending on object identity", () => {
+    expect(petWorkshopMetadataEqual(base, { ...base, tags: [...base.tags] })).toBe(true);
+    expect(petWorkshopMetadataEqual(base, { ...base, license: "MIT" })).toBe(false);
   });
 });

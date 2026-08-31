@@ -262,7 +262,15 @@ function PetDetailsDialog({
   );
 }
 
-export function CommunityPetsPanel({ language, officialDesktopPath }: { language: Language; officialDesktopPath: string }) {
+export function CommunityPetsPanel({
+  language,
+  officialDesktopPath,
+  onWorkshopDirtyChange,
+}: {
+  language: Language;
+  officialDesktopPath: string;
+  onWorkshopDirtyChange?: (dirty: boolean) => void;
+}) {
   const [manifest, setManifest] = useState<PetdexManifestResult | null>(null);
   const [installedPets, setInstalledPets] = useState<InstalledPet[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -527,6 +535,7 @@ export function CommunityPetsPanel({ language, officialDesktopPath }: { language
         onBack={() => { setView("installed"); setPage(1); }}
         onPetImported={(pet) => { updateInstalled(pet); setView("workshop"); }}
         onPetUpdated={updateInstalled}
+        onDirtyChange={onWorkshopDirtyChange}
       />
     );
   }

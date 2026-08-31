@@ -42,7 +42,7 @@ Codex Pet & Usage Companion is an independent, local-first Windows tray app for 
 - Configure an optional ChatGPT/Codex executable path when automatic discovery is unavailable.
 - Uninstall a locally installed Petdex package without touching official client files.
 - Detect Petdex package updates, repair packages from a trusted recorded source, and keep local favorites on the current device.
-- Open Pet Workshop to preview an installed spritesheet, edit creator and license metadata, validate a draft, save it locally, and export a shareable ZIP package.
+- Open Pet Workshop to inspect every animation row and frame, review transparent or edge-clipped frame warnings, edit creator and license metadata, and export a shareable ZIP package or v1/v2 creator template.
 - Choose manual, 1-minute, 5-minute, or 15-minute usage refresh intervals.
 - Get an in-panel warning and best-effort Windows notification when a usage window falls below 20% remaining.
 - Keep the last known usage visible when a later refresh fails, with a clear stale-data state.
@@ -205,15 +205,14 @@ The bridge uses only visible Windows UI Automation. Confirm the official desktop
 
 ## Current scope
 
-Version `0.8.0` adds Pet Workshop: a local editor for installed pet metadata with spritesheet preview, HTTPS and license checks, safe save-and-install, and standard ZIP export. It retains the unified pet library, validated local ZIP/folder import, Petdex gallery, Windows UI Automation bridge, configurable usage refresh, low-usage alerts, read-only reset-credit visibility, local 24-hour/7-day trends, and reset-completion notifications. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
+Version `0.9.0` upgrades Pet Workshop with row and frame selection, playback controls, native transparent-frame and clipping-risk QA, unsaved-draft protection, and offline v1/v2 creator templates. Pet browsing now remains available without a connected usage account, and package/template ZIPs use recoverable replacement. It retains the unified pet library, validated local import, Petdex gallery, signed updates, usage alerts, reset-credit visibility, and local 24-hour/7-day trends. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
 
 ## Roadmap
 
-- Improve release packaging and signing for wider distribution.
-- Add more robust diagnostics that remain privacy-safe.
-- Evaluate additional usage windows and account actions based on official Codex App Server support.
-- Add more interface languages and opt-in trend export.
-- Add frame-by-frame animation inspection and creator templates to Pet Workshop.
+- Add privacy-safe diagnostics, versioned settings backup/restore, and opt-in trend export.
+- Add more interface languages, starting with Japanese community documentation and UI coverage.
+- Validate Windows 10/11 upgrade paths and pursue Authenticode signing for wider distribution.
+- Evaluate additional usage windows and account actions only when the official Codex App Server exposes stable support.
 
 See [CHANGELOG.md](./CHANGELOG.md) for release history.
 

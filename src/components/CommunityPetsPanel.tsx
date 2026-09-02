@@ -515,7 +515,7 @@ export function CommunityPetsPanel({
     return (
       <section className="petdex-gallery petdex-gallery--loading" aria-live="polite" aria-busy="true">
         <div className="petdex-gallery__intro">
-          <span className="petdex-gallery__eyebrow">Pet library</span>
+          <span className="petdex-gallery__eyebrow">{translate(language, "petLibraryTitle")}</span>
           <h3>{translate(language, "communityPetsTitle")}</h3>
           <p>{translate(language, "petdexLoadingBody")}</p>
         </div>
@@ -569,7 +569,7 @@ export function CommunityPetsPanel({
     <section className="petdex-gallery" aria-label={translate(language, "communityPetsTitle") }>
       <div className="petdex-gallery__intro">
         <div>
-          <span className="petdex-gallery__eyebrow">Pet library</span>
+          <span className="petdex-gallery__eyebrow">{translate(language, "petLibraryTitle")}</span>
           <h3>{translate(language, "communityPetsTitle")}</h3>
           <p>{translate(language, "communityPetsIntro")}</p>
         </div>

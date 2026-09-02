@@ -41,7 +41,19 @@ import {
   USAGE_HISTORY_STORAGE_KEY,
 } from "./lib/usage-history";
 import {
+  createDiagnosticsReport,
+  createSettingsBackup,
+  createUsageHistoryCsv,
+  createUsageHistoryJson,
+  FAVORITE_PETS_STORAGE_KEY,
+  parseSettingsBackup,
+  type SettingsBackupPreview,
+} from "./lib/data-portability";
+import { readFavoritePetSlugs } from "./lib/petdex";
+import {
   beginChatGptLogin,
+  chooseSettingsBackup,
+  exportPortabilityText,
   fetchDashboard,
   isTauriRuntime,
   parseBackendError,
@@ -59,7 +71,7 @@ import {
   installPendingAppUpdate,
   UPDATE_CHECK_INTERVAL_MS,
 } from "./lib/app-updates";
-import type { AppUpdateState, DashboardSnapshot, UsageHistoryPoint, UserSettings } from "./types";
+import type { AppUpdateState, DashboardSnapshot, Language, UsageHistoryPoint, UserSettings } from "./types";
 
 type ViewStatus = "loading" | "ready" | "empty" | "unauthenticated" | "login-pending" | "error";
 type PanelView = "settings" | "community";
@@ -68,8 +80,16 @@ const SETTINGS_KEY = "codex-usage-companion.settings.v1";
 const WINDOW_POSITION_KEY = "codex-usage-companion.position.v1";
 const LAST_RESET_NOTIFICATION_KEY = "codex-usage-companion.last-reset-notification.v1";
 const LAST_UPDATE_NOTIFICATION_KEY = "codex-usage-companion.last-update-notification.v1";
+
+function detectInitialLanguage(): Language {
+  const browserLanguage = navigator.language.toLowerCase();
+  if (browserLanguage.startsWith("zh")) return "zh-CN";
+  if (browserLanguage.startsWith("ja")) return "ja";
+  return "en";
+}
+
 const DEFAULT_SETTINGS: UserSettings = {
-  language: navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en",
+  language: detectInitialLanguage(),
   theme: "system",
   metric: "remaining",
   compact: false,
@@ -90,11 +110,17 @@ function readLocalStorage(key: string): string | null {
   }
 }
 
+function loadFavoritePetSlugs(): string[] {
+  return readFavoritePetSlugs(readLocalStorage(FAVORITE_PETS_STORAGE_KEY));
+}
+
 function loadSettings(): UserSettings {
   try {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null") as Partial<UserSettings> | null;
     return {
-      language: parsed?.language === "zh-CN" || parsed?.language === "en" ? parsed.language : DEFAULT_SETTINGS.language,
+      language: parsed?.language === "zh-CN" || parsed?.language === "en" || parsed?.language === "ja"
+        ? parsed.language
+        : DEFAULT_SETTINGS.language,
       theme: parsed?.theme === "system" || parsed?.theme === "light" || parsed?.theme === "dark" ? parsed.theme : DEFAULT_SETTINGS.theme,
       metric: parsed?.metric === "remaining" || parsed?.metric === "used" ? parsed.metric : DEFAULT_SETTINGS.metric,
       compact: typeof parsed?.compact === "boolean" ? parsed.compact : DEFAULT_SETTINGS.compact,
@@ -515,6 +541,66 @@ export default function App() {
     }
   };
 
+  const handleExportSettingsBackup = async (): Promise<boolean> => {
+    const backup = createSettingsBackup(settings, usageHistory, loadFavoritePetSlugs());
+    return exportPortabilityText(
+      "settings-backup",
+      translate(language, "settingsBackupSaveTitle"),
+      "codex-companion-settings-backup.json",
+      `${JSON.stringify(backup, null, 2)}\n`,
+    );
+  };
+
+  const handleChooseSettingsBackup = async (): Promise<SettingsBackupPreview | null> => {
+    const raw = await chooseSettingsBackup(translate(language, "settingsRestoreChooseTitle"));
+    return raw ? parseSettingsBackup(raw, DEFAULT_SETTINGS) : null;
+  };
+
+  const handleRestoreSettingsBackup = (preview: SettingsBackupPreview) => {
+    const { backup } = preview;
+    setSettings(backup.settings);
+    setUsageHistory(backup.usageHistory);
+    try {
+      localStorage.setItem(USAGE_HISTORY_STORAGE_KEY, JSON.stringify(backup.usageHistory));
+      localStorage.setItem(FAVORITE_PETS_STORAGE_KEY, JSON.stringify(backup.favoritePetSlugs));
+    } catch {
+      // The restored values stay available in this session if persistent storage is unavailable.
+    }
+  };
+
+  const handleExportUsageHistory = async (format: "csv" | "json"): Promise<boolean> => {
+    const isCsv = format === "csv";
+    return exportPortabilityText(
+      isCsv ? "usage-csv" : "usage-json",
+      translate(language, isCsv ? "usageExportCsvTitle" : "usageExportJsonTitle"),
+      `codex-companion-usage-history.${format}`,
+      isCsv ? createUsageHistoryCsv(usageHistory) : createUsageHistoryJson(usageHistory),
+    );
+  };
+
+  const handleExportDiagnostics = async (): Promise<boolean> => {
+    const appVersion = await getCurrentAppVersion();
+    const content = createDiagnosticsReport({
+      appVersion,
+      generatedAt: Date.now(),
+      runtime: isTauriRuntime() ? "desktop" : "browser",
+      connectionStatus: status,
+      lastErrorCode: error?.code ?? null,
+      lastFetchedAt: snapshot?.fetchedAt ?? null,
+      limitCount: limits.length,
+      settings,
+      history: usageHistory,
+      favoritePetSlugs: loadFavoritePetSlugs(),
+      updateState,
+    });
+    return exportPortabilityText(
+      "diagnostics",
+      translate(language, "diagnosticsSaveTitle"),
+      "codex-companion-diagnostics.json",
+      content,
+    );
+  };
+
   const handleReviewUpdate = () => {
     setSettingsOpen(false);
     setUpdatePromptOpen(true);
@@ -741,6 +827,11 @@ export default function App() {
           onAutostartChange={handleAutostartChange}
           onAlwaysOnTopChange={handleAlwaysOnTopChange}
           onClearHistory={handleClearHistory}
+          onExportSettingsBackup={handleExportSettingsBackup}
+          onChooseSettingsBackup={handleChooseSettingsBackup}
+          onRestoreSettingsBackup={handleRestoreSettingsBackup}
+          onExportUsageHistory={handleExportUsageHistory}
+          onExportDiagnostics={handleExportDiagnostics}
           onCheckForUpdates={() => void checkUpdates(false)}
           onReviewUpdate={handleReviewUpdate}
           onClose={() => setSettingsOpen(false)}

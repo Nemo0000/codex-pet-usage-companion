@@ -1,4 +1,4 @@
-export type Language = "zh-CN" | "en";
+export type Language = "zh-CN" | "en" | "ja";
 export type ThemePreference = "system" | "light" | "dark";
 export type MetricPreference = "remaining" | "used";
 

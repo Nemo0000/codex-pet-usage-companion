@@ -20,6 +20,52 @@ export function isTauriRuntime(): boolean {
   return "__TAURI_INTERNALS__" in window;
 }
 
+export type PortabilityExportKind = "settings-backup" | "diagnostics" | "usage-csv" | "usage-json";
+
+const PORTABILITY_EXPORT_OPTIONS: Record<PortabilityExportKind, { extension: "csv" | "json"; filterName: string }> = {
+  "settings-backup": { extension: "json", filterName: "Codex Companion settings backup" },
+  diagnostics: { extension: "json", filterName: "Codex Companion diagnostic report" },
+  "usage-csv": { extension: "csv", filterName: "Codex Companion usage trend" },
+  "usage-json": { extension: "json", filterName: "Codex Companion usage trend" },
+};
+
+export async function exportPortabilityText(
+  kind: PortabilityExportKind,
+  title: string,
+  defaultPath: string,
+  content: string,
+): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    throw new Error("RUNTIME_UNAVAILABLE::Data export requires the desktop app");
+  }
+  if (new TextEncoder().encode(content).byteLength > 2 * 1024 * 1024) {
+    throw new Error("DATA_EXPORT_TOO_LARGE::The export is larger than the 2 MiB safety limit");
+  }
+  const option = PORTABILITY_EXPORT_OPTIONS[kind];
+  const destinationPath = await save({
+    title,
+    defaultPath,
+    filters: [{ name: option.filterName, extensions: [option.extension] }],
+  });
+  if (!destinationPath) return false;
+  await invoke("write_portability_export", { destinationPath, content, kind });
+  return true;
+}
+
+export async function chooseSettingsBackup(title: string): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    throw new Error("RUNTIME_UNAVAILABLE::Settings restore requires the desktop app");
+  }
+  const sourcePath = await open({
+    title,
+    directory: false,
+    multiple: false,
+    filters: [{ name: "Codex Companion settings backup", extensions: ["json"] }],
+  });
+  if (!sourcePath || Array.isArray(sourcePath)) return null;
+  return invoke<string>("read_portability_import", { sourcePath });
+}
+
 const mockSnapshot: DashboardSnapshot = {
   account: {
     type: "chatgpt",

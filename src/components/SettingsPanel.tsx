@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Download, LoaderCircle, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import { CheckCircle2, Download, FileDown, FileJson, FileUp, LoaderCircle, RefreshCw, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import { translate } from "../i18n";
+import type { SettingsBackupPreview } from "../lib/data-portability";
 import { CommunityPetsPanel } from "./CommunityPetsPanel";
 import type { AppUpdateState, Language, MetricPreference, ThemePreference, UserSettings } from "../types";
 
@@ -15,6 +16,11 @@ interface SettingsPanelProps {
   onAutostartChange: (enabled: boolean) => Promise<void>;
   onAlwaysOnTopChange: (enabled: boolean) => Promise<void>;
   onClearHistory: () => void;
+  onExportSettingsBackup: () => Promise<boolean>;
+  onChooseSettingsBackup: () => Promise<SettingsBackupPreview | null>;
+  onRestoreSettingsBackup: (preview: SettingsBackupPreview) => void;
+  onExportUsageHistory: (format: "csv" | "json") => Promise<boolean>;
+  onExportDiagnostics: () => Promise<boolean>;
   onCheckForUpdates: () => void;
   onReviewUpdate: () => void;
   onClose: () => void;
@@ -59,6 +65,11 @@ export function SettingsPanel({
   onAutostartChange,
   onAlwaysOnTopChange,
   onClearHistory,
+  onExportSettingsBackup,
+  onChooseSettingsBackup,
+  onRestoreSettingsBackup,
+  onExportUsageHistory,
+  onExportDiagnostics,
   onCheckForUpdates,
   onReviewUpdate,
   onClose,
@@ -70,6 +81,9 @@ export function SettingsPanel({
   const [activeView, setActiveView] = useState<"settings" | "community">(initialView);
   const [historyCleared, setHistoryCleared] = useState(false);
   const [workshopDirty, setWorkshopDirty] = useState(false);
+  const [dataAction, setDataAction] = useState<string | null>(null);
+  const [dataNotice, setDataNotice] = useState<{ tone: "success" | "error" | "info"; text: string } | null>(null);
+  const [restorePreview, setRestorePreview] = useState<SettingsBackupPreview | null>(null);
   const updateBusy = updateState.status === "checking" || updateState.status === "downloading" || updateState.status === "installing";
   const lastCheckedLabel = updateState.lastCheckedAt
     ? translate(language, "updateLastChecked", {
@@ -118,12 +132,62 @@ export function SettingsPanel({
   }, [historyCleared]);
 
   useEffect(() => {
+    if (!dataNotice || dataNotice.tone === "error") return;
+    const timer = window.setTimeout(() => setDataNotice(null), 4_000);
+    return () => window.clearTimeout(timer);
+  }, [dataNotice]);
+
+  useEffect(() => {
     setActiveView(initialView);
   }, [initialView]);
 
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: 0 });
   }, [activeView]);
+
+  const runDataExport = async (action: string, operation: () => Promise<boolean>) => {
+    if (dataAction) return;
+    setDataAction(action);
+    setDataNotice(null);
+    try {
+      const exported = await operation();
+      setDataNotice({
+        tone: exported ? "success" : "info",
+        text: translate(language, exported ? "dataExported" : "dataExportCancelled"),
+      });
+    } catch {
+      setDataNotice({ tone: "error", text: translate(language, "dataPortabilityError") });
+    } finally {
+      setDataAction(null);
+    }
+  };
+
+  const chooseRestoreBackup = async () => {
+    if (dataAction) return;
+    setDataAction("restore-choose");
+    setDataNotice(null);
+    setRestorePreview(null);
+    try {
+      const preview = await onChooseSettingsBackup();
+      if (!preview) {
+        setDataNotice({ tone: "info", text: translate(language, "dataExportCancelled") });
+        return;
+      }
+      setRestorePreview(preview);
+      setDataNotice({ tone: "success", text: translate(language, "settingsRestoreReady") });
+    } catch {
+      setDataNotice({ tone: "error", text: translate(language, "settingsRestoreInvalid") });
+    } finally {
+      setDataAction(null);
+    }
+  };
+
+  const restoreBackup = () => {
+    if (!restorePreview || dataAction) return;
+    onRestoreSettingsBackup(restorePreview);
+    setRestorePreview(null);
+    setDataNotice({ tone: "success", text: translate(language, "settingsRestoreComplete") });
+  };
 
   return (
     <div className="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -158,6 +222,7 @@ export function SettingsPanel({
                   >
                     <option value="zh-CN">简体中文</option>
                     <option value="en">English</option>
+                    <option value="ja">日本語</option>
                   </select>
                 </label>
                 <label className="setting-row">
@@ -239,6 +304,101 @@ export function SettingsPanel({
                       {translate(language, "historyCleared")}
                     </>
                   )}
+                </p>
+              </fieldset>
+
+              <fieldset>
+                <legend>{translate(language, "dataPortability")}</legend>
+                <div className="setting-row setting-row--data-action">
+                  <span>
+                    <strong>{translate(language, "settingsBackup")}</strong>
+                    <small>{translate(language, "settingsBackupHint")}</small>
+                  </span>
+                  <button
+                    className="secondary-button data-action-button"
+                    type="button"
+                    disabled={dataAction !== null}
+                    onClick={() => void runDataExport("backup", onExportSettingsBackup)}
+                  >
+                    {dataAction === "backup" ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : <FileDown size={14} aria-hidden="true" />}
+                    {translate(language, "settingsBackupExport")}
+                  </button>
+                </div>
+                <div className="setting-row setting-row--data-action">
+                  <span>
+                    <strong>{translate(language, "settingsRestore")}</strong>
+                    <small>{translate(language, "settingsRestoreHint")}</small>
+                  </span>
+                  <button
+                    className="secondary-button data-action-button"
+                    type="button"
+                    disabled={dataAction !== null}
+                    onClick={() => void chooseRestoreBackup()}
+                  >
+                    {dataAction === "restore-choose" ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : <FileUp size={14} aria-hidden="true" />}
+                    {translate(language, "settingsRestoreChoose")}
+                  </button>
+                </div>
+                {restorePreview && (
+                  <section className="settings-restore-preview" aria-labelledby="settings-restore-preview-title">
+                    <div className="settings-restore-preview__heading">
+                      <ShieldCheck size={16} aria-hidden="true" />
+                      <strong id="settings-restore-preview-title">{translate(language, "settingsRestorePreview", {
+                        date: new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(restorePreview.backup.exportedAt)),
+                        history: restorePreview.usageSampleCount,
+                        favorites: restorePreview.favoriteCount,
+                      })}</strong>
+                    </div>
+                    <p>{translate(language, "settingsRestoreReplaceHint")}</p>
+                    <button className="primary-button data-action-button" type="button" onClick={restoreBackup}>
+                      <FileUp size={14} aria-hidden="true" />
+                      {translate(language, "settingsRestoreConfirm")}
+                    </button>
+                  </section>
+                )}
+                <div className="setting-row setting-row--data-action">
+                  <span>
+                    <strong>{translate(language, "usageExport")}</strong>
+                    <small>{translate(language, "usageExportHint")}</small>
+                  </span>
+                  <span className="data-action-buttons">
+                    <button
+                      className="secondary-button data-action-button"
+                      type="button"
+                      disabled={dataAction !== null || historySampleCount === 0}
+                      onClick={() => void runDataExport("usage-csv", () => onExportUsageHistory("csv"))}
+                    >
+                      {dataAction === "usage-csv" ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
+                      CSV
+                    </button>
+                    <button
+                      className="secondary-button data-action-button"
+                      type="button"
+                      disabled={dataAction !== null || historySampleCount === 0}
+                      onClick={() => void runDataExport("usage-json", () => onExportUsageHistory("json"))}
+                    >
+                      {dataAction === "usage-json" ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : <FileJson size={14} aria-hidden="true" />}
+                      JSON
+                    </button>
+                  </span>
+                </div>
+                <div className="setting-row setting-row--data-action">
+                  <span>
+                    <strong>{translate(language, "diagnostics")}</strong>
+                    <small>{translate(language, "diagnosticsHint")}</small>
+                  </span>
+                  <button
+                    className="secondary-button data-action-button"
+                    type="button"
+                    disabled={dataAction !== null}
+                    onClick={() => void runDataExport("diagnostics", onExportDiagnostics)}
+                  >
+                    {dataAction === "diagnostics" ? <LoaderCircle className="spin" size={14} aria-hidden="true" /> : <ShieldCheck size={14} aria-hidden="true" />}
+                    {translate(language, "diagnosticsExport")}
+                  </button>
+                </div>
+                <p className={`data-portability-feedback${dataNotice ? ` data-portability-feedback--${dataNotice.tone}` : ""}`} role={dataNotice?.tone === "error" ? "alert" : "status"} aria-live="polite">
+                  {dataNotice && <>{dataNotice.tone === "success" && <CheckCircle2 size={13} aria-hidden="true" />}{dataNotice.text}</>}
                 </p>
               </fieldset>
 

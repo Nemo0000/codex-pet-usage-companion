@@ -2,7 +2,16 @@
 
 All notable changes to Codex Usage Companion are documented here.
 
-## [Unreleased]
+## [0.10.0] - 2026-09-02
+
+### Added
+
+- Added versioned settings backup and previewed restore for local settings, usage history, and pet favorites.
+- Added local usage-trend export in CSV and JSON formats.
+- Added a privacy-safe diagnostic report that excludes account identity, tokens, cookies, raw errors, full paths, pet names, and history records.
+- Added bounded native import/export with UTF-8 validation and recoverable replacement so a failed write does not destroy an existing export.
+- Added Japanese core interface coverage with browser-language detection, a settings selector, and safe English fallback for unsupported future copy.
+- Localized the Petdex community gallery and Pet Workshop end to end in Japanese, including loading, empty, error, install, repair, import, export, template, and frame-QA states.
 
 ## [0.9.0] - 2026-08-31
 

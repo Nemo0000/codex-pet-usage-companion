@@ -32,7 +32,7 @@ Codex Pet & Usage Companion is an independent, local-first Windows tray app for 
 - Use light, dark, or system themes.
 - Start with Windows when desired.
 - Use the official browser sign-in flow when the local Codex session needs authentication.
-- English and Simplified Chinese interface support.
+- English, Simplified Chinese, and Japanese interface support.
 - Open the Petdex community gallery directly from the homepage with **Change pet**.
 - Browse thousands of community-made Petdex pets with search, kind filters, attribution, and installed-state indicators.
 - Switch between all, installed, and favorite pet views, with richer package details and local-only pets.
@@ -205,12 +205,12 @@ The bridge uses only visible Windows UI Automation. Confirm the official desktop
 
 ## Current scope
 
-Version `0.9.0` upgrades Pet Workshop with row and frame selection, playback controls, native transparent-frame and clipping-risk QA, unsaved-draft protection, and offline v1/v2 creator templates. Pet browsing now remains available without a connected usage account, and package/template ZIPs use recoverable replacement. It retains the unified pet library, validated local import, Petdex gallery, signed updates, usage alerts, reset-credit visibility, and local 24-hour/7-day trends. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
+Version `0.10.0` adds versioned settings backup and previewed restore, CSV/JSON usage-trend export, and privacy-safe diagnostics. It also adds Japanese language selection and end-to-end Japanese localization for the Petdex gallery and Pet Workshop. It retains the unified pet library, validated local import, signed updates, usage alerts, reset-credit visibility, and local 24-hour/7-day trends. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
 
 ## Roadmap
 
-- Add privacy-safe diagnostics, versioned settings backup/restore, and opt-in trend export.
-- Add more interface languages, starting with Japanese community documentation and UI coverage.
+- Complete native Windows export/restore verification before publishing v0.10.0.
+- Add more interface languages and localized community documentation.
 - Validate Windows 10/11 upgrade paths and pursue Authenticode signing for wider distribution.
 - Evaluate additional usage windows and account actions only when the official Codex App Server exposes stable support.
 

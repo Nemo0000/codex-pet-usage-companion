@@ -10,7 +10,9 @@ use petdex::{
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
-    path::PathBuf,
+    fs::{self, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -58,6 +60,145 @@ fn now_millis() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis())
         .unwrap_or_default()
+}
+
+const PORTABILITY_FILE_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+fn expected_portability_extension(kind: &str) -> Option<&'static str> {
+    match kind {
+        "settings-backup" | "diagnostics" | "usage-json" => Some("json"),
+        "usage-csv" => Some("csv"),
+        _ => None,
+    }
+}
+
+fn validate_portability_path(path: &Path, kind: &str) -> Result<(), String> {
+    let expected_extension = expected_portability_extension(kind)
+        .ok_or_else(|| "PORTABILITY_KIND::The requested export type is invalid".to_string())?;
+    let actual_extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if actual_extension.as_deref() != Some(expected_extension) {
+        return Err("PORTABILITY_DESTINATION::The selected file extension is invalid".to_string());
+    }
+    let parent = path
+        .parent()
+        .filter(|parent| parent.is_dir())
+        .ok_or_else(|| {
+            "PORTABILITY_DESTINATION::The selected destination folder is unavailable".to_string()
+        })?;
+    if parent.as_os_str().is_empty() || path.file_name().is_none() || path.is_dir() {
+        return Err("PORTABILITY_DESTINATION::The selected destination is invalid".to_string());
+    }
+    Ok(())
+}
+
+fn unique_portability_path(parent: &Path, filename: &str, suffix: &str) -> PathBuf {
+    let stamp = now_millis();
+    for index in 0..128 {
+        let candidate = parent.join(format!(
+            ".{filename}.codex-usage-companion-{stamp}-{index}.{suffix}"
+        ));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    parent.join(format!(
+        ".{filename}.codex-usage-companion-{stamp}-fallback.{suffix}"
+    ))
+}
+
+fn replace_portability_export(staging: &Path, destination: &Path) -> Result<(), String> {
+    if !destination.exists() {
+        return fs::rename(staging, destination)
+            .map_err(|error| format!("PORTABILITY_WRITE::Unable to finish the export: {error}"));
+    }
+
+    let parent = destination.parent().expect("validated export parent");
+    let filename = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("export");
+    let backup = unique_portability_path(parent, filename, "backup");
+    fs::rename(destination, &backup).map_err(|error| {
+        format!("PORTABILITY_WRITE::Unable to protect the existing export: {error}")
+    })?;
+    match fs::rename(staging, destination) {
+        Ok(()) => {
+            if let Err(error) = fs::remove_file(&backup) {
+                return Err(format!("PORTABILITY_WRITE::The export was saved, but its temporary backup could not be removed: {error}"));
+            }
+            Ok(())
+        }
+        Err(error) => {
+            let restore_result = fs::rename(&backup, destination);
+            let detail = match restore_result {
+                Ok(()) => "the existing file was restored".to_string(),
+                Err(restore_error) => {
+                    format!("the existing file could not be restored: {restore_error}")
+                }
+            };
+            Err(format!(
+                "PORTABILITY_WRITE::Unable to replace the export: {error}; {detail}"
+            ))
+        }
+    }
+}
+
+#[tauri::command]
+fn write_portability_export(
+    destination_path: String,
+    content: String,
+    kind: String,
+) -> Result<(), String> {
+    if content.len() > PORTABILITY_FILE_MAX_BYTES {
+        return Err("PORTABILITY_TOO_LARGE::The export exceeds the 2 MiB safety limit".to_string());
+    }
+    let destination = PathBuf::from(destination_path);
+    validate_portability_path(&destination, &kind)?;
+    let parent = destination.parent().expect("validated export parent");
+    let filename = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "PORTABILITY_DESTINATION::The selected file name is invalid".to_string())?;
+    let staging = unique_portability_path(parent, filename, "tmp");
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)
+        .map_err(|error| format!("PORTABILITY_WRITE::Unable to prepare the export: {error}"))?;
+    if let Err(error) = file
+        .write_all(content.as_bytes())
+        .and_then(|_| file.sync_all())
+    {
+        let _ = fs::remove_file(&staging);
+        return Err(format!(
+            "PORTABILITY_WRITE::Unable to write the export: {error}"
+        ));
+    }
+    replace_portability_export(&staging, &destination)
+}
+
+#[tauri::command]
+fn read_portability_import(source_path: String) -> Result<String, String> {
+    let source = PathBuf::from(source_path);
+    let extension = source
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if extension.as_deref() != Some("json") {
+        return Err("BACKUP_UNSUPPORTED::Only JSON settings backups can be restored".to_string());
+    }
+    let metadata = fs::metadata(&source)
+        .map_err(|error| format!("BACKUP_READ::Unable to read the selected backup: {error}"))?;
+    if !metadata.is_file() || metadata.len() > PORTABILITY_FILE_MAX_BYTES as u64 {
+        return Err("BACKUP_TOO_LARGE::The selected backup is unavailable or exceeds the 2 MiB safety limit".to_string());
+    }
+    let bytes = fs::read(&source)
+        .map_err(|error| format!("BACKUP_READ::Unable to read the selected backup: {error}"))?;
+    String::from_utf8(bytes)
+        .map_err(|_| "BACKUP_ENCODING::The selected backup must be UTF-8 JSON".to_string())
 }
 
 fn with_client<T>(
@@ -849,6 +990,8 @@ pub fn run() {
             start_chatgpt_login,
             wait_for_chatgpt_login,
             restart_app_server,
+            write_portability_export,
+            read_portability_import,
             sync_official_custom_pet,
             fetch_petdex_manifest,
             import_local_pet_package,

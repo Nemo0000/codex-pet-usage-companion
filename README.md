@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Switch Codex pets and monitor usage limits from one lightweight Windows tray panel.</strong><br />
-  <sub>Local-first · Privacy-conscious · English and Simplified Chinese</sub>
+  <sub>Local-first · Privacy-conscious · English, 简体中文, and 日本語</sub>
 </p>
 
 <p align="center">
@@ -23,60 +23,34 @@ Codex Pet & Usage Companion is an independent, local-first Windows tray app for 
 
 > This is an independent open-source project. It is not an official OpenAI product.
 
-## Highlights
+## Core capabilities
 
-- View remaining percentage for the current Codex rate-limit windows.
-- See reset countdowns in a compact, always-on-top panel.
-- Run from the Windows notification area without occupying the taskbar.
-- Move between compact and expanded layouts.
-- Use light, dark, or system themes.
-- Start with Windows when desired.
-- Use the official browser sign-in flow when the local Codex session needs authentication.
-- English, Simplified Chinese, and Japanese interface support.
-- Open the Petdex community gallery directly from the homepage with **Change pet**.
-- Browse thousands of community-made Petdex pets with search, kind filters, attribution, and installed-state indicators.
-- Switch between all, installed, and favorite pet views, with richer package details and local-only pets.
-- Import a Codex-compatible pet from a local ZIP or folder after bounded format, path, image, and archive validation.
-- Install a Petdex pet into `.codex/pets`, or install it and immediately attempt to select it in the official Codex desktop app.
-- Automatically launch the official desktop app and navigate to Settings > Pets when the Windows UI allows it.
-- Configure an optional ChatGPT/Codex executable path when automatic discovery is unavailable.
-- Uninstall a locally installed Petdex package without touching official client files.
-- Detect Petdex package updates, repair packages from a trusted recorded source, and keep local favorites on the current device.
-- Open Pet Workshop to inspect every animation row and frame, review transparent or edge-clipped frame warnings, edit creator and license metadata, and export a shareable ZIP package or v1/v2 creator template.
-- Choose manual, 1-minute, 5-minute, or 15-minute usage refresh intervals.
-- Get an in-panel warning and best-effort Windows notification when a usage window falls below 20% remaining.
-- Keep the last known usage visible when a later refresh fails, with a clear stale-data state.
-- See reset-credit availability as read-only data without exposing account actions.
-- Build a private 24-hour or 7-day usage trend stored only on the current device.
-- Get an optional notification when a usage cycle resets or clearly recovers.
-- Stay current with signed update checks, an in-app release summary, and user-confirmed automatic installation.
+- **Usage at a glance.** See remaining Codex rate-limit windows, reset countdowns, read-only reset credits, low-usage alerts, and a private 24-hour or 7-day local trend. If a refresh fails, the last known reading remains visible and is clearly marked as stale.
+- **Community pet library.** Discover Petdex pets from the app, then search, filter, inspect attribution, install, repair, uninstall, or switch pets. The library keeps separate **All**, **Installed**, and **Favorites** views, and can safely import compatible local ZIP or folder packages.
+- **Pet Workshop.** Review every animation row and frame of an installed pet, surface transparent or edge-clipped frame warnings, edit creator and license metadata, and export a shareable package. Creator-friendly v1 and v2 templates make it practical to draw a custom pet in an art tool and bring it back into the library.
+- **Your data stays portable.** Create a versioned settings backup with a restore preview; export local usage trends as CSV or JSON; and create a privacy-safe diagnostic report. These files remain local unless you choose to share them.
+- **Local, multilingual, and maintained.** The interface supports English, 简体中文, and 日本語. Signed in-app updates show their release notes and require confirmation before installation; authentication and usage data stay within the official local Codex App Server flow.
 
 ## Why this exists
 
 Codex users often need two separate workflows: check subscription rate limits and open the official Pets settings to change a companion. This project brings those two tasks into one small tray panel while keeping authentication and usage data inside the official local Codex App Server flow.
 
-## Project evidence
-
-The repository exposes verifiable maintenance and usage signals instead of claiming private adoption numbers:
-
-- GitHub badges above show the current release, stars, license, and CI status.
-- The v0.8.1 release includes a changelog entry, a Windows installer, an updater signature, and a SHA-256 checksum in its notes.
-- The CI workflow runs type-checking, tests, and a production web build on every push and pull request.
-- The project does not collect telemetry; public feedback and repository activity remain the honest adoption signals.
-
 ## Screenshots
 
-### Usage monitor and local insights
+### Usage dashboard
 
-![Codex usage monitor with reset credits and local history](docs/screenshots/usage-home-en.png)
+<p align="center">
+  <img src="docs/screenshots/usage-home-en.png" alt="Codex usage dashboard with reset credits and a local history trend" width="360">
+</p>
 
-### Pet switcher (English)
+### Community pet library
 
-These live captures use the Petdex manifest and real community pet artwork, including installed-state and uninstall examples:
-
-![Petdex community pet switcher in English](docs/screenshots/petdex-gallery-real-en.png)
-
-![Petdex community pet management in English](docs/screenshots/petdex-gallery-real-page-en.png)
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/petdex-gallery-real-en.png" alt="Petdex community pet library with install controls" width="360"></td>
+    <td align="center"><img src="docs/screenshots/petdex-gallery-real-page-en.png" alt="Petdex installed pet management with repair and uninstall controls" width="360"></td>
+  </tr>
+</table>
 
 ## How it works
 
@@ -95,6 +69,10 @@ The app includes an in-app client for the public [Petdex](https://petdex.dev/) m
 **Install only** adds the package without changing the active pet. **Install and use** refreshes the official Pets page, launches the desktop app when a trusted local executable is available, opens Settings > Pets through visible Windows UI Automation, invokes the visible **Select** button, and checks for the **Selected** state. If navigation or UI automation is unavailable, the package remains safely installed and the app asks the user to select it manually.
 
 Pet assets remain owned by their Petdex submitters. The gallery links to each source page so users can review attribution and licensing before redistributing an asset.
+
+### Favorites and Pet Workshop
+
+Favorites are stored locally and give the library a quick shortlist without sending preference data to Petdex. The **Pet Workshop** works with installed or imported packages: inspect animation coverage frame by frame, review visual warnings, update metadata, export a safe ZIP, or generate an empty v1/v2 creator template for a new hand-drawn pet.
 
 ### Local pet packages
 
@@ -205,11 +183,10 @@ The bridge uses only visible Windows UI Automation. Confirm the official desktop
 
 ## Current scope
 
-Version `0.10.0` adds versioned settings backup and previewed restore, CSV/JSON usage-trend export, and privacy-safe diagnostics. It also adds Japanese language selection and end-to-end Japanese localization for the Petdex gallery and Pet Workshop. It retains the unified pet library, validated local import, signed updates, usage alerts, reset-credit visibility, and local 24-hour/7-day trends. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
+Version `0.10.0` adds versioned settings backup and previewed restore, CSV/JSON usage-trend export, and privacy-safe diagnostics. It also adds Japanese language selection and end-to-end Japanese localization for the Petdex gallery and Pet Workshop. The release is published with a signed updater manifest and has passed native Windows export/restore verification. Pet packages are written only under `.codex/pets`; official client installation files are not modified.
 
 ## Roadmap
 
-- Complete native Windows export/restore verification before publishing v0.10.0.
 - Add more interface languages and localized community documentation.
 - Validate Windows 10/11 upgrade paths and pursue Authenticode signing for wider distribution.
 - Evaluate additional usage windows and account actions only when the official Codex App Server exposes stable support.

@@ -39,14 +39,11 @@ Codex 宠物与额度助手是一个独立的 Windows 托盘应用，提供两�
   <img src="docs/screenshots/usage-home-en.png" alt="包含重置卡和本地历史的额度查看面板" width="360">
 </p>
 
-### 宠物社区图库
+### 社区宠物库与创作工坊
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/petdex-gallery-real-en.png" alt="带安装操作的 Petdex 社区宠物库" width="360"></td>
-    <td align="center"><img src="docs/screenshots/petdex-gallery-real-page-en.png" alt="带修复和卸载操作的已安装宠物管理界面" width="360"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/pet-library-workshop-v010.png" alt="包含收藏视图和 Pet Workshop 动画编辑的新版社区宠物库" width="720">
+</p>
 
 ## 快速开始
 

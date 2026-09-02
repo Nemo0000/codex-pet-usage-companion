@@ -43,14 +43,11 @@ Codex users often need two separate workflows: check subscription rate limits an
   <img src="docs/screenshots/usage-home-en.png" alt="Codex usage dashboard with reset credits and a local history trend" width="360">
 </p>
 
-### Community pet library
+### Community library and Pet Workshop
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/petdex-gallery-real-en.png" alt="Petdex community pet library with install controls" width="360"></td>
-    <td align="center"><img src="docs/screenshots/petdex-gallery-real-page-en.png" alt="Petdex installed pet management with repair and uninstall controls" width="360"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/pet-library-workshop-v010.png" alt="Updated community pet library with favorites and Pet Workshop animation editing" width="720">
+</p>
 
 ## How it works
 
